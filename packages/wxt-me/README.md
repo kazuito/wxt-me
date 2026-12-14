@@ -109,6 +109,7 @@ bun install
 bun run build          # Companion, then the wxt-me package
 bun run test           # unit + integration
 bun run test:e2e       # Playwright Chromium with the real native host
+bun run lint           # Biome lint + format check (lint:fix to apply)
 ```
 
 ## License
