@@ -39,9 +39,10 @@ describe("one Companion, several projects", () => {
       const companion = (await extensions(context)).find((e) => e.name === "WXT Me Companion");
       expect(companion?.enabled).toBe(true);
 
-      const devs = [runCli(env, basic, ["dev"]), runCli(env, noBackground, ["dev"])];
+      const devs = [runCli(env, basic, ["dev"])];
       try {
         await devs[0]!.waitFor(new RegExp(`Reloaded ${BASIC} \\(Dev\\)`));
+        devs.push(runCli(env, noBackground, ["dev"]));
         await devs[1]!.waitFor(new RegExp(`Reloaded ${NO_BACKGROUND} \\(Dev\\)`));
         const names = (await extensions(context)).map((e) => e.name).sort();
         expect(names).toEqual(["WXT Me Companion", `${BASIC} (Dev)`, `${NO_BACKGROUND} (Dev)`]);

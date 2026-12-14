@@ -143,6 +143,11 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(/SyntaxError|Unexpected token/, 30_000);
       writeFileSync(backgroundPath, `${original}\nconsole.log("fixed");\n`);
       await waitUntil(
+        async () => readFileSync(join(live(), "background.js"), "utf8"),
+        (background) => background.includes("fixed"),
+        30_000,
+      );
+      await waitUntil(
         async () => {
           const worker = await serviceWorkerFor(context, extensionId);
           return worker.evaluate(() => chrome.storage.local.get("marker"));
@@ -158,9 +163,6 @@ describe("basic example lifecycle", () => {
         name: `${BASE_NAME} (Dev)`,
         enabled: true,
       });
-      const background = readFileSync(join(live(), "background.js"), "utf8");
-      expect(background).toContain("fixed");
-
       dev.process.kill("SIGINT");
       await dev.waitFor(/Ready for offline use/, 120_000);
       expect(await dev.exited).toBe(0);
