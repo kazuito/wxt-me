@@ -1,5 +1,5 @@
-import { cp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { cp, rm } from "node:fs/promises";
 
 const companion = new URL("../../../apps/companion/.output/chrome-mv3/", import.meta.url);
 const target = new URL("../dist/companion/", import.meta.url);
@@ -9,4 +9,7 @@ if (!existsSync(companion)) {
 }
 await rm(target, { recursive: true, force: true });
 await cp(companion, target, { recursive: true });
-await cp(new URL("../src/runtime/noop-background.js", import.meta.url), new URL("../dist/noop-background.js", import.meta.url));
+await cp(
+  new URL("../src/runtime/noop-background.js", import.meta.url),
+  new URL("../dist/noop-background.js", import.meta.url),
+);

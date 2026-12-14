@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { recoverSwap, restoreLastGood, saveLastGood, swapIntoLive } from "./fsops.ts";
-import { projectPaths, readLastGood, readState, type ProjectPaths } from "./project.ts";
+import { type ProjectPaths, projectPaths, readLastGood, readState } from "./project.ts";
 import { validateBuild } from "./validate.ts";
 
 function writeBuild(dir: string, buildId: string, extra: Record<string, unknown> = {}) {

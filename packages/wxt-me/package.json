@@ -22,11 +22,15 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "engines": {
     "node": ">=22"
   },
-  "os": ["darwin"],
+  "os": [
+    "darwin"
+  ],
   "scripts": {
     "build": "tsdown && node scripts/copy-assets.mjs && cp ../../README.md ../../LICENSE .",
     "typecheck": "tsc --noEmit",

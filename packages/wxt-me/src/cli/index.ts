@@ -1,15 +1,15 @@
+import { mkdirSync } from "node:fs";
 import { defineCommand, runMain } from "citty";
+import type { TargetInfoResult } from "../protocol/index.ts";
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
 import { connectHost } from "./host-client.ts";
 import { ensureHostCurrent, installCompanion, installedCompanionVersion, packageVersion } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { log } from "./log.ts";
-import { printLoadInstructions, recover, runStandalone, type Context, type WxtPassthrough } from "./pipeline.ts";
+import { type Context, printLoadInstructions, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { findProjectRoot, loadProjectConfig, projectPaths } from "./project.ts";
 import { runSetup } from "./setup.ts";
-import type { TargetInfoResult } from "../protocol/index.ts";
-import { mkdirSync } from "node:fs";
 
 const wxtArgs = {
   mode: { type: "string", alias: "m", description: "WXT mode" },
@@ -24,7 +24,10 @@ function passthroughFrom(args: { mode?: string; "filter-entrypoint"?: string; br
   }
   return {
     mode: args.mode,
-    filterEntrypoints: args["filter-entrypoint"]?.split(",").map((value) => value.trim()).filter(Boolean),
+    filterEntrypoints: args["filter-entrypoint"]
+      ?.split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
   };
 }
 
@@ -123,7 +126,11 @@ const doctor = defineCommand({
 });
 
 const main = defineCommand({
-  meta: { name: "wxt-me", version: packageVersion(), description: "Seamless WXT dev ↔ standalone switching for Chrome" },
+  meta: {
+    name: "wxt-me",
+    version: packageVersion(),
+    description: "Seamless WXT dev ↔ standalone switching for Chrome",
+  },
   subCommands: { setup, dev, build, doctor },
 });
 

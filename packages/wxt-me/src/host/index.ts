@@ -3,11 +3,12 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { PROTOCOL_VERSION } from "../protocol/index.ts";
 import {
+  type CliToHost,
   cliToHostSchema,
   companionEventSchema,
   companionReplySchema,
-  hostHelloSchema,
   type HostToCli,
+  hostHelloSchema,
 } from "../protocol/schema.ts";
 import { createLineReader, createNativeMessageReader, encodeNativeMessage } from "../shared/framing.ts";
 import { runDir } from "../shared/paths.ts";
@@ -67,7 +68,7 @@ function startSocketServer(installId: string) {
     socket.on(
       "data",
       createLineReader((line) => {
-        let message;
+        let message: CliToHost;
         try {
           message = cliToHostSchema.parse(JSON.parse(line));
         } catch (error) {

@@ -12,7 +12,9 @@ import {
 
 const hostPath = resolve(import.meta.dirname, "../../packages/wxt-me/dist/host.mjs");
 const cleanups: Array<() => void> = [];
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
 
 async function waitFor(check: () => boolean, timeoutMs = 5000) {
   const deadline = Date.now() + timeoutMs;
@@ -27,7 +29,10 @@ function startHost() {
   const host = spawn(process.execPath, [hostPath], { env: { ...process.env, WXTME_HOME: home } });
   cleanups.push(() => host.kill());
   const fromHost: any[] = [];
-  host.stdout.on("data", createNativeMessageReader((message) => fromHost.push(message)));
+  host.stdout.on(
+    "data",
+    createNativeMessageReader((message) => fromHost.push(message)),
+  );
   return { home, host, fromHost, send: (message: unknown) => host.stdin.write(encodeNativeMessage(message)) };
 }
 
@@ -35,7 +40,10 @@ function connectCli(path: string) {
   const socket = connect(path);
   cleanups.push(() => socket.destroy());
   const received: any[] = [];
-  socket.on("data", createLineReader((line) => received.push(JSON.parse(line))));
+  socket.on(
+    "data",
+    createLineReader((line) => received.push(JSON.parse(line))),
+  );
   return { socket, received, send: (message: unknown) => socket.write(`${JSON.stringify(message)}\n`) };
 }
 

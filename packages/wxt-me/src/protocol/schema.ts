@@ -52,7 +52,12 @@ export const hostToCliSchema = z.discriminatedUnion("type", [
     companionVersion: z.string(),
     extensionIds: z.array(z.string()).optional(),
   }),
-  z.object({ type: z.literal("reply"), id: z.number().int(), result: z.unknown().optional(), error: z.string().optional() }),
+  z.object({
+    type: z.literal("reply"),
+    id: z.number().int(),
+    result: z.unknown().optional(),
+    error: z.string().optional(),
+  }),
   z.object({ type: z.literal("event"), event: companionEventSchema }),
   z.object({ type: z.literal("error"), error: z.string() }),
 ]);

@@ -23,8 +23,7 @@ export function createLineReader(onLine: (line: string) => void): (chunk: Buffer
   let pending = "";
   return (chunk) => {
     pending += chunk.toString();
-    let index: number;
-    while ((index = pending.indexOf("\n")) !== -1) {
+    for (let index = pending.indexOf("\n"); index !== -1; index = pending.indexOf("\n")) {
       const line = pending.slice(0, index).trim();
       pending = pending.slice(index + 1);
       if (line) onLine(line);

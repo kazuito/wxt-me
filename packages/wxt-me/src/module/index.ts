@@ -3,8 +3,8 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addWxtPlugin, defineWxtModule } from "wxt/modules";
-import { COMPANION_ID, type BuildMeta } from "../protocol/index.ts";
 import { META_FILE, type WxtMeCliOptions, type WxtMeOptions } from "../index.ts";
+import { type BuildMeta, COMPANION_ID } from "../protocol/index.ts";
 import { applyDevName, mergeExternallyConnectable } from "./manifest.ts";
 
 export default defineWxtModule<WxtMeOptions & { __cli?: WxtMeCliOptions }>({

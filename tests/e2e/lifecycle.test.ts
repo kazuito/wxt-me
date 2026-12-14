@@ -5,15 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   countInjections,
   createEnv,
+  type Env,
   launchChrome,
   prepareProject,
+  type Run,
   runCli,
   serviceWorkerFor,
   targetExtension,
   waitForSocket,
   waitUntil,
-  type Env,
-  type Run,
 } from "./harness.ts";
 
 const BASE_NAME = "wxt-me Basic Example";
@@ -34,12 +34,17 @@ describe("basic example lifecycle", () => {
 
   beforeAll(async () => {
     env = createEnv();
-    project = await prepareProject(env, "basic");
+    project = await prepareProject("basic");
     const setup = runCli(env, project, ["setup"]);
     expect(await setup.exited, setup.output()).toBe(0);
     context = await launchChrome(env, [join(env.home, "companion"), live()]);
     socketPath = await waitForSocket(env);
-    extensionId = (await waitUntil(() => targetExtension(context), (target) => Boolean(target?.enabled))).id;
+    extensionId = (
+      await waitUntil(
+        () => targetExtension(context),
+        (target) => Boolean(target?.enabled),
+      )
+    ).id;
     const worker = await serviceWorkerFor(context, extensionId);
     await worker.evaluate(() => chrome.storage.local.set({ marker: "kept" }));
   });
@@ -63,7 +68,8 @@ describe("basic example lifecycle", () => {
     const versions = new Map<string, string>();
     cdp.on("ServiceWorker.workerVersionUpdated", ({ versions: updated }) => {
       for (const version of updated) {
-        if (version.scriptURL.startsWith(`chrome-extension://${extensionId}/`)) versions.set(version.versionId, version.runningStatus);
+        if (version.scriptURL.startsWith(`chrome-extension://${extensionId}/`))
+          versions.set(version.versionId, version.runningStatus);
       }
     });
     await cdp.send("ServiceWorker.enable");
@@ -71,7 +77,10 @@ describe("basic example lifecycle", () => {
     for (const [versionId, status] of versions) {
       if (status === "running") await cdp.send("ServiceWorker.stopWorker", { versionId });
     }
-    await waitUntil(async () => [...versions.values()], (statuses) => statuses.every((status) => status === "stopped"));
+    await waitUntil(
+      async () => [...versions.values()],
+      (statuses) => statuses.every((status) => status === "stopped"),
+    );
     await page.close();
     const build = runCli(env, project, ["build"]);
     expect(await build.exited, build.output()).toBe(0);
@@ -85,7 +94,12 @@ describe("basic example lifecycle", () => {
       expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: `${BASE_NAME} (Dev)` });
       expect(liveMeta().kind).toBe("development");
       expect(await storage()).toEqual({ marker: "kept" });
-      expect(await waitUntil(() => countInjections(context), (count) => count > 0)).toBe(1);
+      expect(
+        await waitUntil(
+          () => countInjections(context),
+          (count) => count > 0,
+        ),
+      ).toBe(1);
 
       const popup = await context.newPage();
       await popup.goto(`chrome-extension://${extensionId}/popup.html`);
@@ -96,9 +110,16 @@ describe("basic example lifecycle", () => {
       await popup.close();
 
       const configPath = join(project, "wxt.config.ts");
-      writeFileSync(configPath, readFileSync(configPath, "utf8").replace('permissions: ["storage"]', 'permissions: ["storage", "alarms"]'));
+      writeFileSync(
+        configPath,
+        readFileSync(configPath, "utf8").replace('permissions: ["storage"]', 'permissions: ["storage", "alarms"]'),
+      );
       await dev.waitFor(/Reloaded [^\n]*\(Dev\)[\s\S]*Reloaded [^\n]*\(Dev\)/, 90_000);
-      expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: `${BASE_NAME} (Dev)`, enabled: true });
+      expect(await targetExtension(context)).toMatchObject({
+        id: extensionId,
+        name: `${BASE_NAME} (Dev)`,
+        enabled: true,
+      });
 
       dev.process.kill("SIGINT");
       await dev.waitFor(/Ready for offline use/, 120_000);
@@ -132,7 +153,11 @@ describe("basic example lifecycle", () => {
       await new Promise((r) => setTimeout(r, 3000));
       expect(dev.process.exitCode).toBeNull();
       expect(dev.output()).not.toMatch(/WXT dev server exited/);
-      expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: `${BASE_NAME} (Dev)`, enabled: true });
+      expect(await targetExtension(context)).toMatchObject({
+        id: extensionId,
+        name: `${BASE_NAME} (Dev)`,
+        enabled: true,
+      });
       const background = readFileSync(join(live(), "background.js"), "utf8");
       expect(background).toContain("fixed");
 
@@ -197,7 +222,11 @@ describe("basic example lifecycle", () => {
         return "";
       }
     };
-    await waitUntil(async () => orphans(), (pids) => pids === "", 10_000);
+    await waitUntil(
+      async () => orphans(),
+      (pids) => pids === "",
+      10_000,
+    );
 
     const build = runCli(env, project, ["build"]);
     expect(await build.exited, build.output()).toBe(0);
@@ -212,7 +241,10 @@ describe("basic example lifecycle", () => {
     await cdp.send("ServiceWorker.enable");
     await cdp.send("ServiceWorker.stopAllWorkers");
     await page.close();
-    await waitUntil(async () => existsSync(socketPath), (exists) => !exists);
+    await waitUntil(
+      async () => existsSync(socketPath),
+      (exists) => !exists,
+    );
     const build = runCli(env, project, ["build"]);
     expect(await build.exited, build.output()).toBe(0);
     expect(build.output()).toContain("waiting for the Companion");

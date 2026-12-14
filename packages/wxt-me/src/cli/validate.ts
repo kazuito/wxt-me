@@ -21,7 +21,8 @@ export function readBuildMeta(dir: string): BuildMeta | undefined {
 function referencedFiles(manifest: Record<string, any>): string[] {
   const files: string[] = [];
   const add = (value: unknown) => {
-    if (typeof value === "string" && value && !/^https?:/.test(value)) files.push(value.replace(/^\//, "").split(/[?#]/)[0]!);
+    if (typeof value === "string" && value && !/^https?:/.test(value))
+      files.push(value.replace(/^\//, "").split(/[?#]/)[0]!);
   };
   const addIcons = (icons: unknown) => {
     if (typeof icons === "string") add(icons);

@@ -1,9 +1,9 @@
 import {
+  type BuildMeta,
   COMPANION_ID,
+  isTargetMessage,
   NAMESPACE,
   PROTOCOL_VERSION,
-  isTargetMessage,
-  type BuildMeta,
   type TargetHello,
 } from "../protocol/index.ts";
 

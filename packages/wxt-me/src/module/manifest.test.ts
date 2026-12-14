@@ -37,7 +37,9 @@ describe("mergeExternallyConnectable", () => {
   });
 
   it("adds ids when only matches are declared", () => {
-    const manifest = { externally_connectable: { matches: ["https://example.com/*"] } as { matches: string[]; ids?: string[] } };
+    const manifest = {
+      externally_connectable: { matches: ["https://example.com/*"] } as { matches: string[]; ids?: string[] },
+    };
     mergeExternallyConnectable(manifest, "companion");
     expect(manifest.externally_connectable).toEqual({ matches: ["https://example.com/*"], ids: ["companion"] });
   });

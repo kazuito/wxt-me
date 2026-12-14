@@ -47,13 +47,13 @@ by `setup` (press ⌘⇧G in the folder picker and paste the path; the Companion
 
 ## Commands
 
-| Command | |
-|---|---|
-| `wxt-me setup [--key]` | Install the host and Companion, prepare the project. `--key` pins the extension ID with a development key so it survives moving the project. |
-| `wxt-me dev` | WXT dev server; on exit, a standalone build is reloaded in place. Accepts `--mode` and `--filter-entrypoint`. |
-| `wxt-me build` | Build the standalone version and reload it. |
-| `wxt-me doctor` | Check Node, WXT, the native host, the Companion and this project. |
-| `wxt-me doctor --dist <dir\|zip>` | Fail if a distribution build contains wxt-me code (useful in CI). |
+| Command                           |                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wxt-me setup [--key]`            | Install the host and Companion, prepare the project. `--key` pins the extension ID with a development key so it survives moving the project. |
+| `wxt-me dev`                      | WXT dev server; on exit, a standalone build is reloaded in place. Accepts `--mode` and `--filter-entrypoint`.                                |
+| `wxt-me build`                    | Build the standalone version and reload it.                                                                                                  |
+| `wxt-me doctor`                   | Check Node, WXT, the native host, the Companion and this project.                                                                            |
+| `wxt-me doctor --dist <dir\|zip>` | Fail if a distribution build contains wxt-me code (useful in CI).                                                                            |
 
 ## Configuration
 
@@ -109,6 +109,7 @@ bun install
 bun run build          # Companion, then the wxt-me package
 bun run test           # unit + integration
 bun run test:e2e       # Playwright Chromium with the real native host
+bun run lint           # Biome lint + format check (lint:fix to apply)
 ```
 
 ## License

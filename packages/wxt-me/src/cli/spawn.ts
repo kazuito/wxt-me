@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { InlineConfig } from "wxt";
 
@@ -9,7 +9,12 @@ export interface WxtChild {
   kill(): void;
 }
 
-export function spawnWxt(root: string, mode: "dev" | "build", inline: InlineConfig, onMessage: (message: any) => void): WxtChild {
+export function spawnWxt(
+  root: string,
+  mode: "dev" | "build",
+  inline: InlineConfig,
+  onMessage: (message: any) => void,
+): WxtChild {
   const childPath = fileURLToPath(new URL("./child.mjs", import.meta.url));
   const child = spawn(process.execPath, [childPath, JSON.stringify({ mode, inline })], {
     cwd: root,

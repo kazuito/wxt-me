@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { log } from "./log.ts";
 import {
+  type Context,
   describeReloadFailure,
   inlineConfig,
   markVerified,
@@ -9,7 +10,6 @@ import {
   reloadLive,
   restoreAndReload,
   runStandalone,
-  type Context,
   type StandaloneHandle,
 } from "./pipeline.ts";
 import { createBuildId, readLastGood, writeState } from "./project.ts";

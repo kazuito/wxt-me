@@ -1,9 +1,9 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium, type BrowserContext, type Worker } from "playwright";
+import { type BrowserContext, chromium, type Worker } from "playwright";
 
 export const repoRoot = resolve(import.meta.dirname, "../..");
 export const cliPath = join(repoRoot, "packages/wxt-me/dist/cli.mjs");
@@ -33,7 +33,7 @@ export function createEnv(): Env {
   };
 }
 
-export async function prepareProject(env: Env, example: string): Promise<string> {
+export async function prepareProject(example: string): Promise<string> {
   const source = join(repoRoot, "examples", example);
   const dir = join(repoRoot, "tests/e2e/.projects", example);
   await rm(dir, { recursive: true, force: true });
@@ -119,7 +119,11 @@ export async function waitForSocket(env: Env, timeoutMs = 20_000): Promise<strin
   throw new Error("native host socket did not appear");
 }
 
-export async function serviceWorkerFor(context: BrowserContext, extensionId: string, timeoutMs = 20_000): Promise<Worker> {
+export async function serviceWorkerFor(
+  context: BrowserContext,
+  extensionId: string,
+  timeoutMs = 20_000,
+): Promise<Worker> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const worker = context
@@ -146,7 +150,11 @@ export async function targetExtension(context: BrowserContext) {
   return all.find((extension) => extension.id !== COMPANION_ID)!;
 }
 
-export async function waitUntil<T>(probe: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 20_000): Promise<T> {
+export async function waitUntil<T>(
+  probe: () => Promise<T>,
+  accept: (value: T) => boolean,
+  timeoutMs = 20_000,
+): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   let last: T | undefined;
   while (Date.now() < deadline) {

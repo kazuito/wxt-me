@@ -2,14 +2,21 @@
   "name": "wxt-me-monorepo",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*", "examples/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "examples/*"
+  ],
   "scripts": {
     "build": "bun run --filter companion build && bun run --filter wxt-me build",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "vitest run",
-    "test:e2e": "vitest run --config tests/e2e/vitest.config.ts"
+    "test:e2e": "vitest run --config tests/e2e/vitest.config.ts",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^24.0.0",
     "playwright": "^1.66.0",
     "typescript": "^5.9.0",

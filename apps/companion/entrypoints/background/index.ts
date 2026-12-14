@@ -1,10 +1,10 @@
 import {
-  HOST_NAME,
-  NAMESPACE,
-  PROTOCOL_VERSION,
-  isTargetMessage,
   type CompanionEnvelope,
   type CompanionRequest,
+  HOST_NAME,
+  isTargetMessage,
+  NAMESPACE,
+  PROTOCOL_VERSION,
   type ReloadRequest,
   type ReloadResult,
   type StatusResult,
@@ -43,7 +43,12 @@ export default defineBackground(() => {
       retryDelay = Math.min(retryDelay * 2, 30_000);
     });
     void getInstallId().then((installId) => {
-      current.postMessage({ type: "host-hello", installId, companionVersion: version, protocolVersion: PROTOCOL_VERSION });
+      current.postMessage({
+        type: "host-hello",
+        installId,
+        companionVersion: version,
+        protocolVersion: PROTOCOL_VERSION,
+      });
     });
   }
 

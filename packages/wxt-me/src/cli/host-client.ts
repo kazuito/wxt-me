@@ -2,8 +2,13 @@ import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { PROTOCOL_VERSION, type CompanionRequest, type TargetInfoResult, type TargetRecord } from "../protocol/index.ts";
-import { hostToCliSchema, type HostToCli } from "../protocol/schema.ts";
+import {
+  type CompanionRequest,
+  PROTOCOL_VERSION,
+  type TargetInfoResult,
+  type TargetRecord,
+} from "../protocol/index.ts";
+import { type HostToCli, hostToCliSchema } from "../protocol/schema.ts";
 import { createLineReader } from "../shared/framing.ts";
 import { runDir } from "../shared/paths.ts";
 
@@ -150,7 +155,7 @@ async function connectOnce(projectId?: string): Promise<HostClient | undefined> 
     } catch {}
   }
   if (clients.length <= 1 || !projectId) {
-    clients.slice(1).forEach((client) => client.close());
+    for (const client of clients.slice(1)) client.close();
     return clients[0];
   }
   let chosen: HostClient | undefined;

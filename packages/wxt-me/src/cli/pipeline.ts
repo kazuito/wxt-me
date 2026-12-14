@@ -1,20 +1,20 @@
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import type { InlineConfig } from "wxt";
 import type { WxtMeCliOptions } from "../index.ts";
 import type { BuildKind, ReloadResult } from "../protocol/index.ts";
-import { saveLastGood, recoverSwap, restoreLastGood, swapIntoLive } from "./fsops.ts";
+import { recoverSwap, restoreLastGood, saveLastGood, swapIntoLive } from "./fsops.ts";
 import type { HostClient } from "./host-client.ts";
 import { bold, log } from "./log.ts";
 import {
   createBuildId,
+  type ProjectConfig,
+  type ProjectPaths,
   readLastGood,
   readState,
   writeJsonAtomic,
   writeState,
-  type ProjectConfig,
-  type ProjectPaths,
 } from "./project.ts";
 import { spawnWxt, type WxtChild } from "./spawn.ts";
 import { expectedName, readBuildMeta, validateBuild } from "./validate.ts";
@@ -112,7 +112,6 @@ export async function markVerified(ctx: Context): Promise<void> {
     }
   } catch {}
 }
-
 
 export async function promoteLiveToLastGood(ctx: Context): Promise<void> {
   const meta = readBuildMeta(ctx.paths.live);

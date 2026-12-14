@@ -47,12 +47,7 @@ export interface ReloadRequest {
   timeoutMs?: number;
 }
 
-export type ReloadFailure =
-  | "not-registered"
-  | "not-installed"
-  | "disabled"
-  | "no-ack"
-  | "timeout";
+export type ReloadFailure = "not-registered" | "not-installed" | "disabled" | "no-ack" | "timeout";
 
 export type ReloadResult =
   | { ok: true; extensionId: string; name: string; buildId: string }
@@ -74,11 +69,7 @@ export interface TargetInfoResult {
   installed?: { enabled: boolean; name: string; installType: string };
 }
 
-export type CompanionRequest =
-  | ReloadRequest
-  | { type: "status" }
-  | TargetInfoRequest
-  | { type: "reload-self" };
+export type CompanionRequest = ReloadRequest | { type: "status" } | TargetInfoRequest | { type: "reload-self" };
 
 export interface HostHello {
   type: "host-hello";

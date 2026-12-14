@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { COMPANION_ID, NAMESPACE, type TargetInfoResult } from "../protocol/index.ts";
 import { META_FILE } from "../index.ts";
+import { COMPANION_ID, NAMESPACE, type TargetInfoResult } from "../protocol/index.ts";
 import { connectHost } from "./host-client.ts";
 import { hostManifestPath, installedCompanionVersion, packageVersion, wrapperNodePath } from "./install.ts";
 import { log } from "./log.ts";
-import { loadProjectConfig, readLastGood, readState, type ProjectPaths } from "./project.ts";
+import { loadProjectConfig, type ProjectPaths, readLastGood, readState } from "./project.ts";
 import { validateBuild } from "./validate.ts";
 
 const MARKERS = [COMPANION_ID, `"${NAMESPACE}"`, META_FILE, "startReloadRuntime"];
@@ -45,7 +45,8 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   } else {
     const expected = packageVersion();
     if (client.info.companionVersion === expected) log.success(`Companion ${client.info.companionVersion} connected`);
-    else fail(`Companion ${client.info.companionVersion} connected, expected ${expected}; run wxt-me setup and reload it`);
+    else
+      fail(`Companion ${client.info.companionVersion} connected, expected ${expected}; run wxt-me setup and reload it`);
     try {
       const info = await client.request<TargetInfoResult>({ type: "target", projectId: project.projectId }, 8000);
       if (!info.target) fail(`This project is not loaded in Chrome; load ${paths.live}`);
@@ -65,7 +66,8 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   if (live.ok) log.success(`Live build ${live.meta!.buildId} (${live.meta!.kind})`);
   else fail(`Live build: ${live.errors.join(", ")}`);
   const lastGood = readLastGood(paths);
-  if (lastGood) log.success(`Last good build ${lastGood.buildId}${lastGood.verified ? "" : " (not yet confirmed by Chrome)"}`);
+  if (lastGood)
+    log.success(`Last good build ${lastGood.buildId}${lastGood.verified ? "" : " (not yet confirmed by Chrome)"}`);
   else log.warn("No last good build yet");
   const state = readState(paths);
   if (state.phase !== "idle") log.warn(`Unfinished operation: ${state.phase}`);

@@ -9,8 +9,8 @@ const NO_BACKGROUND = "wxt-me No Background Example";
 describe("one Companion, several projects", () => {
   it("updates an outdated Companion and reloads two projects running dev at the same time", async () => {
     const env = createEnv();
-    const basic = await prepareProject(env, "basic");
-    const noBackground = await prepareProject(env, "no-background");
+    const basic = await prepareProject("basic");
+    const noBackground = await prepareProject("no-background");
     for (const project of [basic, noBackground]) {
       const setup = runCli(env, project, ["setup"]);
       expect(await setup.exited, setup.output()).toBe(0);
@@ -27,7 +27,10 @@ describe("one Companion, several projects", () => {
     ]);
     try {
       await waitForSocket(env);
-      await waitUntil(() => extensions(context), (all) => all.length === 3 && all.every((e) => e.enabled));
+      await waitUntil(
+        () => extensions(context),
+        (all) => all.length === 3 && all.every((e) => e.enabled),
+      );
 
       const update = runCli(env, basic, ["build"]);
       expect(await update.exited, update.output()).toBe(0);

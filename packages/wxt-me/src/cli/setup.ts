@@ -7,8 +7,8 @@ import { connectHost } from "./host-client.ts";
 import { installCompanion, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { bold, log } from "./log.ts";
-import { recover, runStandalone, type Context, type WxtPassthrough } from "./pipeline.ts";
-import { loadProjectConfig, saveProjectConfig, type ProjectPaths } from "./project.ts";
+import { type Context, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
+import { loadProjectConfig, type ProjectPaths, saveProjectConfig } from "./project.ts";
 
 const DEV_SCRIPT = "wxt-me dev";
 const STANDALONE_SCRIPT = "wxt-me build";
