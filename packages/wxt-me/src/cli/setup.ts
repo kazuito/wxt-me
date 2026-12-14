@@ -7,6 +7,7 @@ import { connectHost } from "./host-client.ts";
 import { installCompanion, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { bold, log } from "./log.ts";
+import { setScripts } from "./package-json.ts";
 import { type Context, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { loadProjectConfig, type ProjectPaths, saveProjectConfig } from "./project.ts";
 
@@ -71,20 +72,20 @@ async function updateGitignore(root: string) {
 async function updateScripts(root: string) {
   const path = join(root, "package.json");
   const raw = readFileSync(path, "utf8");
-  const pkg = JSON.parse(raw);
-  pkg.scripts ??= {};
+  const scripts = JSON.parse(raw).scripts ?? {};
   const changes: string[] = [];
-  if (pkg.scripts.dev !== DEV_SCRIPT) {
-    changes.push(`- "dev": ${JSON.stringify(pkg.scripts.dev ?? null)}`, `+ "dev": "${DEV_SCRIPT}"`);
-    pkg.scripts.dev = DEV_SCRIPT;
+  if (scripts.dev !== DEV_SCRIPT) {
+    changes.push(`- "dev": ${JSON.stringify(scripts.dev ?? null)}`, `+ "dev": "${DEV_SCRIPT}"`);
   }
-  if (pkg.scripts["build:standalone"] !== STANDALONE_SCRIPT) {
+  if (scripts["build:standalone"] !== STANDALONE_SCRIPT) {
     changes.push(`+ "build:standalone": "${STANDALONE_SCRIPT}"`);
-    pkg.scripts["build:standalone"] = STANDALONE_SCRIPT;
   }
   if (!changes.length) return;
-  const indent = /^(\s+)"/m.exec(raw)?.[1] ?? "  ";
-  await writeFile(path, `${JSON.stringify(pkg, null, indent)}\n`);
+  const updated = setScripts(raw, [
+    { name: "dev", command: DEV_SCRIPT },
+    { name: "build:standalone", command: STANDALONE_SCRIPT, after: "build" },
+  ]);
+  await writeFile(path, updated);
   log.success("Updated package.json scripts");
   for (const line of changes) log.step(line);
 }
