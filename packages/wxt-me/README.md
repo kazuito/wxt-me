@@ -1,3 +1,5 @@
+![wxt-me icon](assets/icon.png)
+
 # wxt-me
 
 Use your [WXT](https://wxt.dev) Chrome extension every day, and develop it with HMR, without reinstalling it.
@@ -39,8 +41,9 @@ npx wxt-me setup       # or: pnpm exec wxt-me setup / bunx wxt-me setup
 4. adds `.wxt-me/` to `.gitignore`,
 5. changes the `dev` script to `wxt-me dev` and adds `build:standalone`.
 
-Then, once, in `chrome://extensions`: turn on **Developer mode**, click **Load unpacked**, and load both folders printed
-by `setup` (press ⌘⇧G in the folder picker and paste the path; the Companion path is already on the clipboard).
+Then follow the next steps `setup` prints: once, in `chrome://extensions`, turn on **Developer mode** and use **Load
+unpacked** for each folder that is not loaded yet (press ⌘⇧G in the folder picker and paste the path; the first one is
+already on the clipboard).
 
 `wxt.config.ts` does not change. `wxt build` and `wxt zip` are untouched: wxt-me is only added to builds started by the
 `wxt-me` CLI, so release builds never contain it.

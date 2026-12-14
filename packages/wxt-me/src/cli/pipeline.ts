@@ -162,7 +162,7 @@ export interface StandaloneHandle {
   abort(): void;
 }
 
-export function runStandalone(ctx: Context): StandaloneHandle {
+export function runStandalone(ctx: Context, options: { quietIfNotLoaded?: boolean } = {}): StandaloneHandle {
   let child: WxtChild | undefined;
   let aborted = false;
   const done = (async () => {
@@ -194,7 +194,7 @@ export function runStandalone(ctx: Context): StandaloneHandle {
     log.success("Standalone build completed");
     await swapIntoLive(ctx.paths, buildId);
     await writeState(ctx.paths, "published", { buildId });
-    return publish(ctx, buildId);
+    return publish(ctx, buildId, options.quietIfNotLoaded);
   })();
   return {
     done,
@@ -205,7 +205,7 @@ export function runStandalone(ctx: Context): StandaloneHandle {
   };
 }
 
-async function publish(ctx: Context, buildId: string): Promise<boolean> {
+async function publish(ctx: Context, buildId: string, quietIfNotLoaded = false): Promise<boolean> {
   const outcome = await reloadLive(ctx, buildId);
   if (outcome.ok) {
     log.success(`Reloaded ${outcome.name}`);
@@ -214,8 +214,10 @@ async function publish(ctx: Context, buildId: string): Promise<boolean> {
     return true;
   }
   if (outcome.reason === "no-companion" || outcome.reason === "not-registered") {
-    log.warn(describeReloadFailure(outcome));
-    if (outcome.reason === "not-registered") printLoadInstructions(ctx);
+    if (!quietIfNotLoaded) {
+      log.warn(describeReloadFailure(outcome));
+      if (outcome.reason === "not-registered") printLoadInstructions(ctx);
+    }
     await saveLastGood(ctx.paths, { buildId, verified: false });
     await writeState(ctx.paths, "idle");
     return true;
