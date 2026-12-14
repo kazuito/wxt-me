@@ -1,3 +1,5 @@
+![wxt-me icon](assets/icon.png)
+
 # wxt-me
 
 Use your [WXT](https://wxt.dev) Chrome extension every day, and develop it with HMR, without reinstalling it.
