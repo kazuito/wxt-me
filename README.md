@@ -24,11 +24,8 @@ $ npm run dev
 ✓ Ready for offline use
 ```
 
-Requirements: macOS or Linux (experimental), Google Chrome (Stable), Node.js 22+, WXT 0.21.5+, Manifest V3. Works with
-npm, pnpm, yarn (with `nodeLinker: node-modules` and `vite` installed, as WXT needs) and bun.
-
-Windows is not supported yet: `setup` stops with an error, and `wxt-me dev` / `wxt-me build` run plain `wxt` / `wxt
-build`, so a shared `dev` script keeps working for teammates on Windows.
+Requirements: macOS or Linux (experimental), Google Chrome (Stable) or Chromium, Node.js 22+, WXT 0.21.5+, Manifest V3. Works with
+npm, pnpm, yarn (with `nodeLinker: node-modules` and `vite` installed, as WXT needs) and bun. Windows is not supported.
 
 ## Setup
 
@@ -50,6 +47,11 @@ unpacked** for each folder that is not loaded yet (press ⌘⇧G on macOS or Ctr
 the path).
 
 `<data dir>` is `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` (`~/.local/share`) on Linux.
+
+The host is registered for Google Chrome, and also for Chromium if Chromium has a profile on this machine (run `setup`
+again after installing Chromium). On Linux, Chrome's config folder follows `$CHROME_CONFIG_HOME` or `$XDG_CONFIG_HOME`
+(`~/.config`). Chrome installed as a Snap or Flatpak cannot start native hosts outside its sandbox; use the `.deb` /
+`.rpm` package instead.
 
 `wxt.config.ts` does not change. `wxt build` and `wxt zip` are untouched: wxt-me is only added to builds started by the
 `wxt-me` CLI, so release builds never contain it.
@@ -100,7 +102,7 @@ it is complete. If a build fails, the last good standalone build is restored, so
 - Developer mode must stay on, or Chrome disables unpacked extensions.
 - If an extension crashes on startup, Chrome cannot be told to reload it from outside. wxt-me puts the last good build
   back and asks you to press reload in `chrome://extensions`.
-- Only Chrome is supported (`-b firefox` and friends are rejected), with one Chrome profile.
+- Only Chrome and Chromium are supported (`-b firefox` and friends are rejected), with one browser profile.
 
 ## Uninstall
 
@@ -111,8 +113,11 @@ rm ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/dev.wxt_me.
 
 # Linux
 rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/wxt-me"
-rm "${XDG_CONFIG_HOME:-$HOME/.config}/google-chrome/NativeMessagingHosts/dev.wxt_me.host.json"
+rm "${CHROME_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}/google-chrome/NativeMessagingHosts/dev.wxt_me.host.json"
 ```
+
+If you use Chromium, also remove `dev.wxt_me.host.json` from its `NativeMessagingHosts` folder (`~/Library/Application
+Support/Chromium` on macOS, `~/.config/chromium` on Linux).
 
 Then remove WXT Me Companion in `chrome://extensions`, restore your `dev` script to `wxt`, and delete `.wxt-me/`.
 

@@ -5,7 +5,6 @@ import { SUPPORTED_PLATFORMS } from "../shared/paths.ts";
 import { type CompanionState, companionAdvice, connectCompanion } from "./companion.ts";
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
-import { runPlainWxt } from "./environment.ts";
 import { ensureHostCurrent, packageVersion } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { log } from "./log.ts";
@@ -33,17 +32,10 @@ function passthroughFrom(args: { mode?: string; "filter-entrypoint"?: string; br
   };
 }
 
-const isSupportedPlatform = () => SUPPORTED_PLATFORMS.includes(process.platform);
-
 function assertSupportedPlatform() {
-  if (isSupportedPlatform()) return;
-  log.error(`wxt-me does not support ${process.platform} yet (supported: macOS, Linux). Use "wxt" directly.`);
+  if (SUPPORTED_PLATFORMS.includes(process.platform)) return;
+  log.error(`wxt-me does not support ${process.platform} (supported: macOS, Linux). Use "wxt" directly.`);
   process.exit(1);
-}
-
-function fallBackToWxt(command: "dev" | "build", passthrough: WxtPassthrough): never {
-  log.warn(`wxt-me does not support ${process.platform} yet; running plain "wxt ${command}" instead.`);
-  process.exit(runPlainWxt(projectRoot(), command, passthrough));
 }
 
 function projectRoot(): string {
@@ -109,9 +101,8 @@ const dev = defineCommand({
   meta: { name: "dev", description: "Run the WXT dev server and switch Chrome between dev and standalone builds" },
   args: wxtArgs,
   run: ({ args }) => {
-    const passthrough = passthroughFrom(args);
-    if (!isSupportedPlatform()) fallBackToWxt("dev", passthrough);
-    return withContext(passthrough, runDev);
+    assertSupportedPlatform();
+    return withContext(passthroughFrom(args), runDev);
   },
 });
 
@@ -119,9 +110,8 @@ const build = defineCommand({
   meta: { name: "build", description: "Build a standalone version into .wxt-me/chrome-mv3 and reload it" },
   args: wxtArgs,
   run: ({ args }) => {
-    const passthrough = passthroughFrom(args);
-    if (!isSupportedPlatform()) fallBackToWxt("build", passthrough);
-    return withContext(passthrough, async (ctx) => {
+    assertSupportedPlatform();
+    return withContext(passthroughFrom(args), async (ctx) => {
       const ok = await runStandalone(ctx).done;
       return ok ? 0 : 1;
     });

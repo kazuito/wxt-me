@@ -29,7 +29,8 @@
     "node": ">=22"
   },
   "os": [
-    "darwin"
+    "darwin",
+    "linux"
   ],
   "scripts": {
     "build": "tsdown && node scripts/copy-assets.mjs && cp ../../README.md ../../LICENSE .",

@@ -1,24 +1,37 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { chmod, cp, mkdir, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMPANION_ID, HOST_NAME } from "../protocol/index.ts";
-import { companionDir, hostDir, nativeHostsDir, wxtMeHome } from "../shared/paths.ts";
+import { companionDir, hostDir, nativeHostsDir, nativeHostsDirs, wxtMeHome } from "../shared/paths.ts";
 
 export const distDir = fileURLToPath(new URL(".", import.meta.url));
 export const bundledCompanion = join(distDir, "companion");
 export const bundledHost = join(distDir, "host.mjs");
 export const hostWrapper = () => join(hostDir(), "wxt-me-host");
 export const hostManifestPath = () => join(nativeHostsDir(), `${HOST_NAME}.json`);
+export const hostManifestPaths = () => nativeHostsDirs().map((dir) => join(dir, `${HOST_NAME}.json`));
 
 export function packageVersion(): string {
   return JSON.parse(readFileSync(join(distDir, "..", "package.json"), "utf8")).version;
 }
 
+function findOnPath(command: string, path = process.env.PATH ?? ""): string | undefined {
+  for (const dir of path.split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const candidate = join(dir, command);
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {}
+  }
+  return undefined;
+}
+
 export function resolveNode(): string {
   if (basename(process.execPath).startsWith("node")) return process.execPath;
-  return execFileSync("/bin/sh", ["-lc", "command -v node"], { encoding: "utf8" }).trim();
+  return findOnPath("node") ?? execFileSync("/bin/sh", ["-lc", "command -v node"], { encoding: "utf8" }).trim();
 }
 
 export function wrapperNodePath(): string | undefined {
@@ -39,14 +52,13 @@ function wrapperExportsHome(): boolean {
   }
 }
 
-export async function installHost(): Promise<{ node: string; manifest: string }> {
+export async function installHost(): Promise<{ node: string; manifests: string[] }> {
   const node = resolveNode();
   await mkdir(hostDir(), { recursive: true });
   const target = join(hostDir(), "host.mjs");
   await cp(bundledHost, target);
   await writeFile(hostWrapper(), `#!/bin/sh\n${homeExport()}exec "${node}" "${target}" "$@"\n`);
   await chmod(hostWrapper(), 0o755);
-  await mkdir(nativeHostsDir(), { recursive: true });
   const manifest = {
     name: HOST_NAME,
     description: "wxt-me native host",
@@ -54,8 +66,12 @@ export async function installHost(): Promise<{ node: string; manifest: string }>
     type: "stdio",
     allowed_origins: [`chrome-extension://${COMPANION_ID}/`],
   };
-  await writeFile(hostManifestPath(), `${JSON.stringify(manifest, null, 2)}\n`);
-  return { node, manifest: hostManifestPath() };
+  const manifests = hostManifestPaths();
+  for (const path of manifests) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+  return { node, manifests };
 }
 
 export async function ensureHostCurrent(): Promise<boolean> {
@@ -63,6 +79,7 @@ export async function ensureHostCurrent(): Promise<boolean> {
   const node = wrapperNodePath();
   const installedHost = join(hostDir(), "host.mjs");
   const stale =
+    !hostManifestPaths().every((path) => existsSync(path)) ||
     !node ||
     !existsSync(node) ||
     !wrapperExportsHome() ||

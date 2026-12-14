@@ -26,7 +26,7 @@ export interface SetupOptions {
 export async function runSetup(paths: ProjectPaths, options: SetupOptions): Promise<number> {
   const firstInstall = !existsSync(hostManifestPath());
   const host = await installHost();
-  log.success(`Native host registered (${host.manifest})`);
+  for (const manifest of host.manifests) log.success(`Native host registered (${manifest})`);
   log.step(`node: ${host.node}`);
 
   const companionFiles = await prepareCompanionFiles({ refresh: true });

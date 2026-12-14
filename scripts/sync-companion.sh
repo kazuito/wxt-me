@@ -10,7 +10,9 @@ if [[ -n "${WXTME_HOME:-}" ]]; then
 elif [[ "$(uname)" == "Darwin" ]]; then
   home="$HOME/Library/Application Support/wxt-me"
 else
-  home="${XDG_DATA_HOME:-$HOME/.local/share}/wxt-me"
+  data="${XDG_DATA_HOME:-}"
+  [[ "$data" == /* ]] || data="$HOME/.local/share"
+  home="$data/wxt-me"
 fi
 installed="$home/companion"
 

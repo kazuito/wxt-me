@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { goToFolderShortcut, plainWxtArgs, runCommand } from "./environment.ts";
+import { goToFolderShortcut, runCommand } from "./environment.ts";
 
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "wxt-me-env-"));
@@ -44,21 +44,5 @@ describe("platform helpers", () => {
   it("names the folder picker shortcut per OS", () => {
     expect(goToFolderShortcut("darwin")).toBe("⌘⇧G");
     expect(goToFolderShortcut("linux")).toBe("Ctrl+L");
-    expect(goToFolderShortcut("win32")).toBe("Ctrl+L");
-  });
-});
-
-describe("plainWxtArgs", () => {
-  it("passes mode and each entrypoint to wxt", () => {
-    expect(plainWxtArgs("dev", {})).toEqual([]);
-    expect(plainWxtArgs("build", { mode: "staging", filterEntrypoints: ["popup", "background"] })).toEqual([
-      "build",
-      "-m",
-      "staging",
-      "-e",
-      "popup",
-      "-e",
-      "background",
-    ]);
   });
 });

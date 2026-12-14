@@ -1,16 +1,47 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 export const SUPPORTED_PLATFORMS: NodeJS.Platform[] = ["darwin", "linux"];
 
-function dataDir(): string {
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
-  return process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+interface PathContext {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
 }
 
-function chromeConfigDir(): string {
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "Google", "Chrome");
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "google-chrome");
+function resolveContext(context: PathContext) {
+  return {
+    platform: context.platform ?? process.platform,
+    env: context.env ?? process.env,
+    home: context.home ?? homedir(),
+  };
+}
+
+function absoluteEnv(env: NodeJS.ProcessEnv, ...names: string[]): string | undefined {
+  for (const name of names) {
+    const value = env[name];
+    if (value && isAbsolute(value)) return value;
+  }
+  return undefined;
+}
+
+export function dataDir(context: PathContext = {}): string {
+  const { platform, env, home } = resolveContext(context);
+  if (platform === "darwin") return join(home, "Library", "Application Support");
+  return absoluteEnv(env, "XDG_DATA_HOME") ?? join(home, ".local", "share");
+}
+
+const BROWSER_DIRS = {
+  darwin: { chrome: ["Google", "Chrome"], chromium: ["Chromium"] },
+  linux: { chrome: ["google-chrome"], chromium: ["chromium"] },
+};
+
+export function browserConfigDir(browser: "chrome" | "chromium", context: PathContext = {}): string {
+  const { platform, env, home } = resolveContext(context);
+  if (platform === "darwin") return join(home, "Library", "Application Support", ...BROWSER_DIRS.darwin[browser]);
+  const configHome = absoluteEnv(env, "CHROME_CONFIG_HOME", "XDG_CONFIG_HOME") ?? join(home, ".config");
+  return join(configHome, ...BROWSER_DIRS.linux[browser]);
 }
 
 export function wxtMeHome(): string {
@@ -30,5 +61,11 @@ export function companionDir(): string {
 }
 
 export function nativeHostsDir(): string {
-  return process.env.WXTME_NMH_DIR ?? join(chromeConfigDir(), "NativeMessagingHosts");
+  return process.env.WXTME_NMH_DIR ?? join(browserConfigDir("chrome"), "NativeMessagingHosts");
+}
+
+export function nativeHostsDirs(): string[] {
+  if (process.env.WXTME_NMH_DIR) return [process.env.WXTME_NMH_DIR];
+  const chromium = browserConfigDir("chromium");
+  return [nativeHostsDir(), ...(existsSync(chromium) ? [join(chromium, "NativeMessagingHosts")] : [])];
 }

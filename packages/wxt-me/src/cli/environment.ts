@@ -1,7 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { WxtPassthrough } from "./pipeline.ts";
 
 const PACKAGE_MANAGERS = [
   { name: "pnpm", lockfiles: ["pnpm-lock.yaml"], run: "pnpm" },
@@ -42,26 +40,4 @@ export function findWxtPackage(root: string): string | undefined {
     if (existsSync(candidate)) return candidate;
     if (dirname(dir) === dir) return undefined;
   }
-}
-
-export function plainWxtArgs(command: "dev" | "build", passthrough: WxtPassthrough): string[] {
-  return [
-    ...(command === "build" ? ["build"] : []),
-    ...(passthrough.mode ? ["-m", passthrough.mode] : []),
-    ...(passthrough.filterEntrypoints ?? []).flatMap((entrypoint) => ["-e", entrypoint]),
-  ];
-}
-
-export function runPlainWxt(root: string, command: "dev" | "build", passthrough: WxtPassthrough): number {
-  const pkgPath = findWxtPackage(root);
-  if (!pkgPath) throw new Error("WXT is not installed in this project");
-  const bin = JSON.parse(readFileSync(pkgPath, "utf8")).bin;
-  const entry = join(dirname(pkgPath), typeof bin === "string" ? bin : bin.wxt);
-  const result = spawnSync(process.execPath, [entry, ...plainWxtArgs(command, passthrough)], {
-    cwd: root,
-    stdio: "inherit",
-  });
-  if (result.error) throw result.error;
-  if (result.signal) process.kill(process.pid, result.signal);
-  return result.status ?? 1;
 }

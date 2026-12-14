@@ -119,9 +119,7 @@ export function listSockets(): string[] {
 }
 
 const CHROME_PROCESSES =
-  process.platform === "darwin"
-    ? ["Google Chrome", "Google Chrome for Testing", "Chromium"]
-    : ["chrome", "chromium", "chromium-browser"];
+  process.platform === "darwin" ? ["Google Chrome", "Google Chrome for Testing", "Chromium"] : ["chrome", "chromium"];
 
 export function isChromeRunning(): boolean {
   return CHROME_PROCESSES.some((name) => {

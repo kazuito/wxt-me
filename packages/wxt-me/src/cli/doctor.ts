@@ -6,7 +6,7 @@ import { COMPANION_ID, NAMESPACE, type TargetInfoResult } from "../protocol/inde
 import { bundledCompanionVersion, companionAdvice, hostMismatchState, isNewer } from "./companion.ts";
 import { findWxtPackage } from "./environment.ts";
 import { isChromeRunning, probeHost } from "./host-client.ts";
-import { hostManifestPath, installedCompanionVersion, wrapperNodePath } from "./install.ts";
+import { hostManifestPath, hostManifestPaths, installedCompanionVersion, wrapperNodePath } from "./install.ts";
 import { log } from "./log.ts";
 import { loadProjectConfig, type ProjectPaths, readLastGood, readState } from "./project.ts";
 import { validateBuild } from "./validate.ts";
@@ -34,7 +34,10 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   } else fail("WXT is not installed in this project");
 
   if (existsSync(hostManifestPath())) {
-    log.success(`Native host registered (${hostManifestPath()})`);
+    for (const manifest of hostManifestPaths()) {
+      if (existsSync(manifest)) log.success(`Native host registered (${manifest})`);
+      else fail(`Native host is not registered for ${manifest}; run wxt-me setup`);
+    }
     const node = wrapperNodePath();
     if (node && existsSync(node)) log.success(`Native host node: ${node}`);
     else fail(`Native host node is missing (${node ?? "unknown"}); run wxt-me setup`);
@@ -99,7 +102,14 @@ function checkDist(target: string): number {
   }
   const findings: string[] = [];
   if (target.endsWith(".zip")) {
-    const names = execFileSync("unzip", ["-Z1", target], { encoding: "utf8" }).split("\n").filter(Boolean);
+    let names: string[];
+    try {
+      names = execFileSync("unzip", ["-Z1", target], { encoding: "utf8" }).split("\n").filter(Boolean);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      log.error("unzip is not installed; install it or pass the unpacked folder instead");
+      return 1;
+    }
     for (const name of names) {
       if (name.endsWith("/")) continue;
       if (name === META_FILE) findings.push(`${name}: build metadata`);
