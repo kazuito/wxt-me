@@ -24,26 +24,32 @@ $ npm run dev
 ✓ Ready for offline use
 ```
 
-Requirements: macOS, Google Chrome (Stable), Node.js 22+, WXT 0.21.5+, Manifest V3.
+Requirements: macOS or Linux (experimental), Google Chrome (Stable), Node.js 22+, WXT 0.21.5+, Manifest V3. Works with
+npm, pnpm, yarn (with `nodeLinker: node-modules` and `vite` installed, as WXT needs) and bun.
+
+Windows is not supported yet: `setup` stops with an error, and `wxt-me dev` / `wxt-me build` run plain `wxt` / `wxt
+build`, so a shared `dev` script keeps working for teammates on Windows.
 
 ## Setup
 
 ```bash
-npm i -D wxt-me        # or: pnpm add -D wxt-me / bun add -d wxt-me
-npx wxt-me setup       # or: pnpm exec wxt-me setup / bunx wxt-me setup
+npm i -D wxt-me        # or: pnpm add -D wxt-me / yarn add -D wxt-me / bun add -d wxt-me
+npx wxt-me setup       # or: pnpm exec wxt-me setup / yarn wxt-me setup / bunx wxt-me setup
 ```
 
 `setup`:
 
-1. installs a native messaging host for Chrome in `~/Library/Application Support/wxt-me/host`,
-2. copies the **WXT Me Companion** extension to `~/Library/Application Support/wxt-me/companion`,
+1. installs a native messaging host for Chrome in `<data dir>/wxt-me/host`,
+2. copies the **WXT Me Companion** extension to `<data dir>/wxt-me/companion`,
 3. builds a standalone version of your extension into `.wxt-me/chrome-mv3`,
 4. adds `.wxt-me/` to `.gitignore`,
 5. changes the `dev` script to `wxt-me dev` and adds `build:standalone`.
 
 Then follow the next steps `setup` prints: once, in `chrome://extensions`, turn on **Developer mode** and use **Load
-unpacked** for each folder that is not loaded yet (press ⌘⇧G in the folder picker and paste the path; the first one is
-already on the clipboard).
+unpacked** for each folder that is not loaded yet (press ⌘⇧G on macOS or Ctrl+L on Linux in the folder picker and paste
+the path).
+
+`<data dir>` is `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` (`~/.local/share`) on Linux.
 
 `wxt.config.ts` does not change. `wxt build` and `wxt zip` are untouched: wxt-me is only added to builds started by the
 `wxt-me` CLI, so release builds never contain it.
@@ -99,8 +105,13 @@ it is complete. If a build fails, the last good standalone build is restored, so
 ## Uninstall
 
 ```bash
+# macOS
 rm -rf ~/Library/Application\ Support/wxt-me
 rm ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/dev.wxt_me.host.json
+
+# Linux
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/wxt-me"
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/google-chrome/NativeMessagingHosts/dev.wxt_me.host.json"
 ```
 
 Then remove WXT Me Companion in `chrome://extensions`, restore your `dev` script to `wxt`, and delete `.wxt-me/`.

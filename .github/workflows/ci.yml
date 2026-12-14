@@ -7,7 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -19,15 +23,17 @@ jobs:
       - run: bun run build
       - run: bun run typecheck
       - run: bun run test
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: bun run test:e2e
 
   package-managers:
-    runs-on: macos-latest
     needs: test
     strategy:
+      fail-fast: false
       matrix:
-        pm: [npm, pnpm, bun]
+        os: [macos-latest, ubuntu-latest]
+        pm: [npm, pnpm, yarn, bun]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -35,6 +41,8 @@ jobs:
         with:
           node-version: 22
       - run: npm i -g pnpm
+      - if: matrix.pm == 'yarn'
+        run: corepack enable && corepack prepare yarn@stable --activate
       - run: bun install --frozen-lockfile && bun run build
       - run: cd packages/wxt-me && npm pack --pack-destination "$RUNNER_TEMP"
       - run: node tests/integration/package-manager.mjs ${{ matrix.pm }} "$RUNNER_TEMP"

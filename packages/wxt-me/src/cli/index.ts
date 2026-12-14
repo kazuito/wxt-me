@@ -1,8 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { defineCommand, runMain } from "citty";
 import type { TargetInfoResult } from "../protocol/index.ts";
+import { SUPPORTED_PLATFORMS } from "../shared/paths.ts";
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
+import { runPlainWxt } from "./environment.ts";
 import { connectHost } from "./host-client.ts";
 import { ensureHostCurrent, installCompanion, installedCompanionVersion, packageVersion } from "./install.ts";
 import { acquireLock } from "./lock.ts";
@@ -29,6 +31,19 @@ function passthroughFrom(args: { mode?: string; "filter-entrypoint"?: string; br
       .map((value) => value.trim())
       .filter(Boolean),
   };
+}
+
+const isSupportedPlatform = () => SUPPORTED_PLATFORMS.includes(process.platform);
+
+function assertSupportedPlatform() {
+  if (isSupportedPlatform()) return;
+  log.error(`wxt-me does not support ${process.platform} yet (supported: macOS, Linux). Use "wxt" directly.`);
+  process.exit(1);
+}
+
+function fallBackToWxt(command: "dev" | "build", passthrough: WxtPassthrough): never {
+  log.warn(`wxt-me does not support ${process.platform} yet; running plain "wxt ${command}" instead.`);
+  process.exit(runPlainWxt(projectRoot(), command, passthrough));
 }
 
 function projectRoot(): string {
@@ -93,23 +108,31 @@ async function withContext(passthrough: WxtPassthrough, run: (ctx: Context) => P
 const dev = defineCommand({
   meta: { name: "dev", description: "Run the WXT dev server and switch Chrome between dev and standalone builds" },
   args: wxtArgs,
-  run: ({ args }) => withContext(passthroughFrom(args), runDev),
+  run: ({ args }) => {
+    const passthrough = passthroughFrom(args);
+    if (!isSupportedPlatform()) fallBackToWxt("dev", passthrough);
+    return withContext(passthrough, runDev);
+  },
 });
 
 const build = defineCommand({
   meta: { name: "build", description: "Build a standalone version into .wxt-me/chrome-mv3 and reload it" },
   args: wxtArgs,
-  run: ({ args }) =>
-    withContext(passthroughFrom(args), async (ctx) => {
+  run: ({ args }) => {
+    const passthrough = passthroughFrom(args);
+    if (!isSupportedPlatform()) fallBackToWxt("build", passthrough);
+    return withContext(passthrough, async (ctx) => {
       const ok = await runStandalone(ctx).done;
       return ok ? 0 : 1;
-    }),
+    });
+  },
 });
 
 const setup = defineCommand({
   meta: { name: "setup", description: "Install the native host and Companion, and prepare this project" },
   args: { ...wxtArgs, key: { type: "boolean", description: "Pin the extension ID with a development key" } },
   async run({ args }) {
+    assertSupportedPlatform();
     const paths = projectPaths(projectRoot());
     mkdirSync(paths.dir, { recursive: true });
     process.exit(await runSetup(paths, { key: Boolean(args.key), passthrough: passthroughFrom(args) }));
@@ -120,6 +143,7 @@ const doctor = defineCommand({
   meta: { name: "doctor", description: "Check the environment, or scan a distribution build with --dist" },
   args: { dist: { type: "string", description: "Directory or zip to scan for wxt-me code" } },
   async run({ args }) {
+    if (!args.dist) assertSupportedPlatform();
     const paths = projectPaths(projectRoot());
     process.exit(await runDoctor(paths, args.dist));
   },

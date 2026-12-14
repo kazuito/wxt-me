@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { InlineConfig } from "wxt";
 import type { WxtMeCliOptions } from "../index.ts";
 import type { BuildKind, ReloadResult } from "../protocol/index.ts";
+import { goToFolderShortcut } from "./environment.ts";
 import { recoverSwap, restoreLastGood, saveLastGood, swapIntoLive } from "./fsops.ts";
 import type { HostClient } from "./host-client.ts";
 import { bold, log } from "./log.ts";
@@ -92,7 +93,9 @@ export function describeReloadFailure(outcome: ReloadOutcome): string {
 }
 
 export function printLoadInstructions(ctx: Context) {
-  log.info(`Load ${bold(ctx.paths.live)} in chrome://extensions → "Load unpacked" (⌘⇧G to paste the path).`);
+  log.info(
+    `Load ${bold(ctx.paths.live)} in chrome://extensions → "Load unpacked" (${goToFolderShortcut()} to paste the path).`,
+  );
 }
 
 export function printManualReload(ctx: Context) {

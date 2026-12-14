@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { META_FILE } from "../index.ts";
 import { COMPANION_ID, NAMESPACE, type TargetInfoResult } from "../protocol/index.ts";
+import { findWxtPackage } from "./environment.ts";
 import { connectHost } from "./host-client.ts";
 import { hostManifestPath, installedCompanionVersion, packageVersion, wrapperNodePath } from "./install.ts";
 import { log } from "./log.ts";
@@ -23,8 +24,8 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   if (nodeMajor >= 22) log.success(`Node ${process.versions.node}`);
   else fail(`Node ${process.versions.node} (22+ required)`);
 
-  const wxtPkg = join(paths.root, "node_modules", "wxt", "package.json");
-  if (existsSync(wxtPkg)) {
+  const wxtPkg = findWxtPackage(paths.root);
+  if (wxtPkg) {
     const version = JSON.parse(readFileSync(wxtPkg, "utf8")).version as string;
     const [major, minor, patch] = version.split(".").map(Number);
     if (major! > 0 || minor! > 21 || (minor === 21 && patch! >= 5)) log.success(`WXT ${version}`);

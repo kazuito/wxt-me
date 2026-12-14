@@ -4,7 +4,7 @@ import { chmod, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMPANION_ID, HOST_NAME } from "../protocol/index.ts";
-import { companionDir, hostDir, nativeHostsDir } from "../shared/paths.ts";
+import { companionDir, hostDir, nativeHostsDir, wxtMeHome } from "../shared/paths.ts";
 
 export const distDir = fileURLToPath(new URL(".", import.meta.url));
 export const bundledCompanion = join(distDir, "companion");
@@ -29,13 +29,22 @@ export function wrapperNodePath(): string | undefined {
   }
 }
 
+const homeExport = () => `export WXTME_HOME='${wxtMeHome().replaceAll("'", "'\\''")}'\n`;
+
+function wrapperExportsHome(): boolean {
+  try {
+    return readFileSync(hostWrapper(), "utf8").includes(homeExport());
+  } catch {
+    return false;
+  }
+}
+
 export async function installHost(): Promise<{ node: string; manifest: string }> {
   const node = resolveNode();
   await mkdir(hostDir(), { recursive: true });
   const target = join(hostDir(), "host.mjs");
   await cp(bundledHost, target);
-  const env = process.env.WXTME_HOME ? `export WXTME_HOME="${process.env.WXTME_HOME}"\n` : "";
-  await writeFile(hostWrapper(), `#!/bin/sh\n${env}exec "${node}" "${target}" "$@"\n`);
+  await writeFile(hostWrapper(), `#!/bin/sh\n${homeExport()}exec "${node}" "${target}" "$@"\n`);
   await chmod(hostWrapper(), 0o755);
   await mkdir(nativeHostsDir(), { recursive: true });
   const manifest = {
@@ -56,6 +65,7 @@ export async function ensureHostCurrent(): Promise<boolean> {
   const stale =
     !node ||
     !existsSync(node) ||
+    !wrapperExportsHome() ||
     !existsSync(installedHost) ||
     readFileSync(installedHost, "utf8") !== readFileSync(bundledHost, "utf8");
   if (stale) await installHost();

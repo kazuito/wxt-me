@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { styleText } from "node:util";
 import type { TargetInfoResult } from "../protocol/index.ts";
+import { goToFolderShortcut, runCommand } from "./environment.ts";
 import { connectHost } from "./host-client.ts";
 import { installCompanion, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
@@ -67,14 +67,12 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
     printDevBehavior("  ");
     return 0;
   }
-  const copied = copyToClipboard(toLoad[0]!.path);
   log.plain(bold("Next steps:"));
   log.plain();
   log.plain(`  1. Open ${styleText("cyan", "chrome://extensions")} and turn on Developer mode`);
   toLoad.forEach(({ label, path }, index) => {
-    const note = index === 0 && copied ? styleText("dim", " (path copied to clipboard)") : "";
     log.plain();
-    log.plain(`  ${index + 2}. Load unpacked → ⌘⇧G → paste the path → ${label}${note}`);
+    log.plain(`  ${index + 2}. Load unpacked → ${goToFolderShortcut()} → paste the path → ${label}`);
     log.plain(styleText("cyan", `     ${path}`));
   });
   log.plain();
@@ -98,24 +96,6 @@ async function isTargetLoaded(ctx: Context): Promise<boolean> {
     return Boolean(info.target);
   } catch {
     return false;
-  }
-}
-
-const RUNNERS = [
-  { name: "pnpm", lockfiles: ["pnpm-lock.yaml"], run: "pnpm" },
-  { name: "yarn", lockfiles: ["yarn.lock"], run: "yarn" },
-  { name: "bun", lockfiles: ["bun.lock", "bun.lockb"], run: "bun run" },
-  { name: "npm", lockfiles: ["package-lock.json"], run: "npm run" },
-];
-
-function runCommand(root: string): string {
-  const agent = process.env.npm_config_user_agent?.split("/")[0];
-  const byAgent = RUNNERS.find((runner) => runner.name === agent);
-  if (byAgent) return byAgent.run;
-  for (let dir = root; ; dir = dirname(dir)) {
-    const byLockfile = RUNNERS.find((runner) => runner.lockfiles.some((file) => existsSync(join(dir, file))));
-    if (byLockfile) return byLockfile.run;
-    if (dirname(dir) === dir) return "npm run";
   }
 }
 
@@ -147,14 +127,4 @@ async function updateScripts(root: string) {
   await writeFile(path, updated);
   log.success("Updated package.json scripts");
   for (const line of changes) log.step(line);
-}
-
-function copyToClipboard(text: string): boolean {
-  if (!process.stdout.isTTY) return false;
-  try {
-    execFileSync("pbcopy", { input: text });
-    return true;
-  } catch {
-    return false;
-  }
 }
