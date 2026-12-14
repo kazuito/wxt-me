@@ -146,7 +146,9 @@ describe("basic example lifecycle", () => {
         async () => readFileSync(join(live(), "background.js"), "utf8"),
         (background) => background.includes("fixed"),
         30_000,
-      );
+      ).catch((error) => {
+        throw new Error(`background.js was not rebuilt\n--- output ---\n${dev.output()}`, { cause: error });
+      });
       await waitUntil(
         async () => {
           const worker = await serviceWorkerFor(context, extensionId);
