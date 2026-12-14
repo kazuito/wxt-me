@@ -33,43 +33,55 @@ if [[ ! -f "$target/manifest.json" ]]; then
 fi
 target="$(cd "$target" && pwd -P)"
 
-extension_id="$(
-  node -e '
-    const { createHash } = require("node:crypto");
-    const { readFileSync } = require("node:fs");
-    const dir = process.argv[1];
-    const { key } = JSON.parse(readFileSync(`${dir}/manifest.json`, "utf8"));
-    const source = key ? Buffer.from(key, "base64") : Buffer.from(dir);
-    const hex = createHash("sha256").update(source).digest("hex").slice(0, 32);
-    console.log([...hex].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16))).join(""));
-  ' "$target"
-)"
+if key="$(plutil -extract key raw -o - "$target/manifest.json" 2>/dev/null)"; then
+  extension_id="$(printf '%s' "$key" | base64 -D | shasum -a 256)"
+else
+  extension_id="$(printf '%s' "$target" | shasum -a 256)"
+fi
+extension_id="$(printf '%s' "${extension_id:0:32}" | tr '0-9a-f' 'a-p')"
 
 saved_clipboard="$(pbpaste 2>/dev/null || true)"
 restore_clipboard() { printf '%s' "$saved_clipboard" | pbcopy; }
 trap restore_clipboard EXIT
 printf '%s' "$target" | pbcopy
 
-osascript -l JavaScript - "${CHROME_APP:-Google Chrome}" "$extension_id" <<'EOF'
+osascript -l JavaScript - "${CHROME_APP:-Google Chrome}" "$extension_id" "$target" <<'EOF'
+ObjC.import("AppKit");
+ObjC.bindFunction("AXUIElementCreateApplication", ["id", ["int"]]);
+ObjC.bindFunction("AXUIElementCopyAttributeValue", ["int", ["id", "id", "id *"]]);
+ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
+ObjC.bindFunction("AXUIElementPerformAction", ["int", ["id", "id"]]);
+
 const se = Application("System Events");
+const KEY_SPACE = 49;
+const KEY_RETURN = 36;
+const KEY_ESCAPE = 53;
+const KEY_A = 0;
+const KEY_G = 5;
+const KEY_V = 9;
 
 function attr(el, name) {
-  try {
-    return el.attributes.byName(name).value();
-  } catch {
-    return null;
-  }
+  const ref = Ref();
+  return $.AXUIElementCopyAttributeValue(el, $(name), ref) === 0 ? ref[0] : null;
 }
 
-function find(root, predicate, depth = 0) {
-  if (depth > 40) return null;
+function value(el, name) {
+  const raw = attr(el, name);
+  return raw ? ObjC.unwrap(raw) : null;
+}
+
+function children(el) {
+  const list = attr(el, "AXChildren");
+  const result = [];
+  if (list) for (let i = 0; i < list.count; i++) result.push(list.objectAtIndex(i));
+  return result;
+}
+
+function find(root, predicate) {
+  if (!root) return null;
   if (predicate(root)) return root;
-  let children = [];
-  try {
-    children = root.uiElements();
-  } catch {}
-  for (const child of children) {
-    const hit = find(child, predicate, depth + 1);
+  for (const child of children(root)) {
+    const hit = find(child, predicate);
     if (hit) return hit;
   }
   return null;
@@ -80,21 +92,15 @@ function waitFor(what, check, timeoutMs = 10000) {
   while (Date.now() < deadline) {
     const result = check();
     if (result) return result;
-    delay(0.2);
+    delay(0.05);
   }
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-const byDomId = (id) => (el) => attr(el, "AXDOMIdentifier") === id;
-const byIdentifier = (id) => (el) => attr(el, "AXIdentifier") === id;
-const KEY_SPACE = 49;
-const KEY_RETURN = 36;
-const KEY_ESCAPE = 53;
-const KEY_A = 0;
-const KEY_G = 5;
-const KEY_V = 9;
+const byDomId = (id) => (el) => value(el, "AXDOMIdentifier") === id;
+const byIdentifier = (id) => (el) => value(el, "AXIdentifier") === id;
 
-function run([appName, extensionId]) {
+function run([appName, extensionId, target]) {
   const chrome = Application(appName);
   chrome.activate();
   if (chrome.windows.length === 0) chrome.Window().make();
@@ -102,17 +108,17 @@ function run([appName, extensionId]) {
   win.tabs.push(chrome.Tab({ url: "chrome://extensions" }));
   win.activeTabIndex = win.tabs.length;
 
-  const proc = waitFor(`${appName} process`, () => {
-    const matches = se.processes.whose({ bundleIdentifier: chrome.id() });
-    return matches.length > 0 ? matches[0] : null;
-  });
-  const frontWindow = () => proc.windows[0];
+  const running = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(chrome.id()).firstObject;
+  const app = $.AXUIElementCreateApplication(running.processIdentifier);
+  const frontWindow = () => attr(app, "AXMainWindow");
+  const focused = () => attr(app, "AXFocusedUIElement");
+  const sheet = () => children(frontWindow()).find((el) => value(el, "AXRole") === "AXSheet") ?? null;
 
   function press(el) {
-    chrome.activate();
-    delay(0.2);
-    el.focused = true;
-    delay(0.2);
+    if ($.AXUIElementSetAttributeValue(el, $("AXFocused"), $.NSNumber.numberWithBool(true)) !== 0) {
+      throw new Error("Could not focus the button. Does this app have Accessibility permission?");
+    }
+    waitFor("the button to take focus", () => value(el, "AXFocused") === true);
     se.keyCode(KEY_SPACE);
   }
 
@@ -124,31 +130,32 @@ function run([appName, extensionId]) {
   }
 
   press(loadUnpacked);
-  const dialog = waitFor("the folder dialog", () => (frontWindow().sheets.length > 0 ? frontWindow().sheets[0] : null));
+  const dialog = waitFor("the folder dialog", sheet);
   const selectButton = waitFor("the Select button", () => find(dialog, byIdentifier("OKButton")));
+  const selectEnabled = () => value(selectButton, "AXEnabled") === true;
 
   try {
     se.keyCode(KEY_G, { using: ["command down", "shift down"] });
-    waitFor("the Go to Folder field", () => !selectButton.enabled());
-    delay(0.3);
+    const field = waitFor("the Go to Folder field", () => {
+      const el = focused();
+      return !selectEnabled() && el && value(el, "AXRole") === "AXTextField" ? el : null;
+    });
     se.keyCode(KEY_A, { using: "command down" });
     se.keyCode(KEY_V, { using: "command down" });
-    delay(0.5);
+    waitFor("the path to be pasted", () => value(field, "AXValue") === target);
     se.keyCode(KEY_RETURN);
-    waitFor("the folder to open", () => selectButton.enabled());
-    delay(0.3);
-    selectButton.actions.byName("AXPress").perform();
-    waitFor("the folder dialog to close", () => frontWindow().sheets.length === 0, 5000);
+    waitFor("the folder to open", selectEnabled);
+    $.AXUIElementPerformAction(selectButton, $("AXPress"));
+    waitFor("the folder dialog to close", () => !sheet(), 5000);
   } catch (error) {
-    se.keyCode(KEY_ESCAPE);
-    delay(0.3);
-    se.keyCode(KEY_ESCAPE);
+    if (sheet()) se.keyCode(KEY_ESCAPE);
+    if (sheet()) se.keyCode(KEY_ESCAPE);
     throw error;
   }
 
   waitFor(
     `extension ${extensionId} in the list`,
-    () => find(frontWindow(), (el) => String(attr(el, "AXValue") ?? "").includes(extensionId)),
+    () => find(frontWindow(), (el) => String(value(el, "AXValue") ?? "").includes(extensionId)),
     15000,
   );
   return `Loaded ${extensionId}`;
