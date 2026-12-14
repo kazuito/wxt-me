@@ -3,6 +3,7 @@ import type { TargetRecord } from "../../../../../packages/wxt-me/src/protocol/i
 export interface InstalledInfo {
   name: string;
   enabled: boolean;
+  iconUrl?: string;
 }
 
 export type Installed = Record<string, InstalledInfo | null>;
@@ -31,13 +32,24 @@ export async function lookupInstalled(targets: TargetRecord[]): Promise<Installe
     targets.map(async (target) => {
       try {
         const info = await browser.management.get(target.extensionId);
-        return [target.extensionId, { name: info.name, enabled: info.enabled }] as const;
+        return [
+          target.extensionId,
+          { name: info.name, enabled: info.enabled, iconUrl: pickIconUrl(info.icons) },
+        ] as const;
       } catch {
         return [target.extensionId, null] as const;
       }
     }),
   );
   return Object.fromEntries(entries);
+}
+
+const ICON_SIZE = 48;
+
+function pickIconUrl(icons: { size: number; url: string }[] | undefined): string | undefined {
+  if (!icons?.length) return undefined;
+  const sorted = [...icons].sort((a, b) => a.size - b.size);
+  return (sorted.find((icon) => icon.size >= ICON_SIZE) ?? sorted.at(-1))?.url;
 }
 
 export function sortByLastSeen(targets: TargetRecord[]): TargetRecord[] {

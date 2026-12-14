@@ -13,6 +13,7 @@ import {
 } from "../lib/targets.ts";
 import { ActionButton } from "./ui/ActionButton.tsx";
 import { Chevron } from "./ui/Chevron.tsx";
+import { ExtensionIcon } from "./ui/ExtensionIcon.tsx";
 import { StatusDot } from "./ui/StatusDot.tsx";
 
 interface TargetRowProps {
@@ -31,6 +32,7 @@ export function TargetRow({ target, installed, now, busy, run }: TargetRowProps)
     <li>
       <Collapsible.Root>
         <Collapsible.Trigger className="group flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-hover focus-visible:-outline-offset-2">
+          <ExtensionIcon src={installed?.iconUrl} />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{installed?.name ?? target.extensionId}</span>
             <span className="flex items-center gap-1.5 text-label text-fg-secondary">
