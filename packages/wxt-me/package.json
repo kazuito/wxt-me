@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "wxt-me": "./dist/cli.mjs"
+    "wxt-me": "dist/cli.mjs"
   },
   "exports": {
     ".": {
