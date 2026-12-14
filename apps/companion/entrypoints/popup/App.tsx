@@ -9,10 +9,12 @@ export function App() {
   const rescan = () => run(reconnectAndRescan);
 
   return (
-    <main className="flex w-[360px] flex-col text-sm text-fg">
-      <header className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3">
-        <h1 className="text-base font-heading">WXT Me Companion</h1>
-        {status && <span className="text-label text-fg-secondary tabular-nums">v{status.companionVersion}</span>}
+    <main className="flex max-h-[600px] w-[360px] flex-col text-sm text-fg">
+      <header className="flex shrink-0 items-baseline justify-between gap-3 px-4 pt-4 pb-3">
+        <h1 className="truncate text-base font-heading">WXT Me Companion</h1>
+        {status && (
+          <span className="shrink-0 text-label text-fg-secondary tabular-nums">v{status.companionVersion}</span>
+        )}
       </header>
 
       <ConnectionStatus status={status} failure={failure} busy={busy} onReconnect={rescan} />
@@ -27,9 +29,11 @@ export function App() {
       />
 
       {status && (
-        <footer className="flex items-baseline justify-between gap-3 border-t border-line bg-surface-secondary px-4 py-3 text-label text-fg-secondary">
-          <span>Install ID</span>
-          <span className="font-mono select-all">{status.installId}</span>
+        <footer className="flex shrink-0 items-baseline justify-between gap-3 border-t border-line bg-surface-secondary px-4 py-3 text-label text-fg-secondary">
+          <span className="shrink-0">Install ID</span>
+          <span className="truncate font-mono select-all" title={status.installId}>
+            {status.installId}
+          </span>
         </footer>
       )}
     </main>

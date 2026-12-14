@@ -56,6 +56,16 @@ export function sortByLastSeen(targets: TargetRecord[]): TargetRecord[] {
   return [...targets].sort((a, b) => b.lastSeen - a.lastSeen);
 }
 
+export function filterTargets(targets: TargetRecord[], installed: Installed, query: string): TargetRecord[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return targets;
+  return targets.filter((target) =>
+    [installed[target.extensionId]?.name, target.extensionId, target.projectId].some((field) =>
+      field?.toLowerCase().includes(needle),
+    ),
+  );
+}
+
 export function enableExtension(extensionId: string): Promise<void> {
   return browser.management.setEnabled(extensionId, true);
 }
