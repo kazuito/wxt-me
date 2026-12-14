@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.output/
+.wxt/
+.wxt-me/
+.local/
+*.log
+tests/e2e/.projects/

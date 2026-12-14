@@ -1,0 +1,48 @@
+{
+  "name": "wxt-me",
+  "version": "0.1.0",
+  "description": "Seamlessly switch a WXT Chrome extension between dev (HMR) and a standalone build, keeping its ID and storage.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "wxt-me": "./dist/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./module": {
+      "types": "./dist/module.d.mts",
+      "default": "./dist/module.mjs"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.mts",
+      "default": "./dist/runtime.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=22"
+  },
+  "os": ["darwin"],
+  "scripts": {
+    "build": "tsdown && node scripts/copy-assets.mjs && cp ../../README.md ../../LICENSE .",
+    "typecheck": "tsc --noEmit",
+    "prepack": "bun run build"
+  },
+  "dependencies": {
+    "citty": "^0.2.2",
+    "zod": "^4.3.5"
+  },
+  "peerDependencies": {
+    "wxt": ">=0.21.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsdown": "^0.23.10",
+    "typescript": "^5.9.0",
+    "wxt": "0.21.5"
+  }
+}

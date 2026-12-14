@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run typecheck
+      - run: bun run test
+      - run: npx playwright install chromium
+      - run: bun run test:e2e
+
+  package-managers:
+    runs-on: macos-latest
+    needs: test
+    strategy:
+      matrix:
+        pm: [npm, pnpm, bun]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm
+      - run: bun install --frozen-lockfile && bun run build
+      - run: cd packages/wxt-me && npm pack --pack-destination "$RUNNER_TEMP"
+      - run: node tests/integration/package-manager.mjs ${{ matrix.pm }} "$RUNNER_TEMP"
