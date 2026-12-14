@@ -1,5 +1,65 @@
 @import "tailwindcss";
 
-html {
+:root {
   color-scheme: light dark;
+  --surface: #ffffff;
+  --surface-secondary: #fafafa;
+  --surface-hover: #f2f2f2;
+  --fg: #171717;
+  --fg-secondary: #4d4d4d;
+  --line: #eaeaea;
+  --line-strong: #c9c9c9;
+  --error: #cb2a2f;
+  --warning: #a35200;
+  --success: #297a3a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #000000;
+    --surface-secondary: #0a0a0a;
+    --surface-hover: #1a1a1a;
+    --fg: #ededed;
+    --fg-secondary: #a1a1a1;
+    --line: #2e2e2e;
+    --line-strong: #454545;
+    --error: #ff6166;
+    --warning: #ffb224;
+    --success: #62c073;
+  }
+}
+
+@theme inline {
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-hover: var(--surface-hover);
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-error: var(--error);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+
+  --font-weight-heading: 500;
+
+  --radius-control: 6px;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }

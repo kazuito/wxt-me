@@ -248,6 +248,12 @@ export default defineBackground(() => {
       void discover().then(() => sendResponse({ ok: true }));
       return true;
     }
+    if (type === "ui-forget") {
+      const { projectId } = message as { projectId?: unknown };
+      if (typeof projectId !== "string") return;
+      void removeTarget(projectId).then(() => sendResponse({ ok: true }));
+      return true;
+    }
     if (type === "ui-connect") {
       connect();
       sendResponse({ ok: true });
