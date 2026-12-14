@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "build": "bun run --filter companion build && bun run --filter wxt-me build",
+    "companion:sync": "scripts/sync-companion.sh",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "vitest run",
     "test:e2e": "vitest run --config tests/e2e/vitest.config.ts",
