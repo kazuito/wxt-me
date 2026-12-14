@@ -22,6 +22,7 @@ const clients = new Set<Socket>();
 const pending = new Map<number, Pending>();
 let nextId = 1;
 let socketPath: string | undefined;
+let socketInode: number | undefined;
 let hostInfo: Extract<HostToCli, { type: "host-info" }> | undefined;
 
 function sendToCompanion(message: unknown) {
@@ -36,7 +37,7 @@ function shutdown(code = 0) {
   for (const socket of clients) socket.destroy();
   if (socketPath) {
     try {
-      unlinkSync(socketPath);
+      if (lstatSync(socketPath).ino === socketInode) unlinkSync(socketPath);
     } catch {}
   }
   process.exit(code);
@@ -102,6 +103,7 @@ function startSocketServer(installId: string) {
   });
   server.listen(path, () => {
     chmodSync(path, 0o600);
+    socketInode = lstatSync(path).ino;
     socketPath = path;
   });
   server.on("error", () => shutdown(1));

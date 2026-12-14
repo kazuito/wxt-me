@@ -3,9 +3,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { META_FILE } from "../index.ts";
 import { COMPANION_ID, NAMESPACE, type TargetInfoResult } from "../protocol/index.ts";
+import { bundledCompanionVersion, companionAdvice, hostMismatchState, isNewer } from "./companion.ts";
 import { findWxtPackage } from "./environment.ts";
-import { connectHost } from "./host-client.ts";
-import { hostManifestPath, installedCompanionVersion, packageVersion, wrapperNodePath } from "./install.ts";
+import { isChromeRunning, probeHost } from "./host-client.ts";
+import { hostManifestPath, installedCompanionVersion, wrapperNodePath } from "./install.ts";
 import { log } from "./log.ts";
 import { loadProjectConfig, type ProjectPaths, readLastGood, readState } from "./project.ts";
 import { validateBuild } from "./validate.ts";
@@ -40,14 +41,21 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   } else fail("Native host is not registered; run wxt-me setup");
 
   const project = await loadProjectConfig(paths);
-  const client = await connectHost(project.projectId);
+  const { client, mismatchedHostProtocol } = await probeHost(project.projectId);
+  const bundled = bundledCompanionVersion();
   if (!client) {
-    fail("Companion is not connected (is Chrome running with WXT Me Companion loaded?)");
+    const advice = companionAdvice(
+      mismatchedHostProtocol !== undefined
+        ? hostMismatchState(mismatchedHostProtocol)
+        : { kind: isChromeRunning() ? "not-connected" : "chrome-not-running" },
+    )!;
+    fail(advice.summary);
+    for (const step of advice.steps) log.step(`→ ${step.replaceAll("\n", " ")}`);
   } else {
-    const expected = packageVersion();
-    if (client.info.companionVersion === expected) log.success(`Companion ${client.info.companionVersion} connected`);
-    else
-      fail(`Companion ${client.info.companionVersion} connected, expected ${expected}; run wxt-me setup and reload it`);
+    const loaded = client.info.companionVersion;
+    if (loaded === bundled) log.success(`Companion ${loaded} connected`);
+    else if (isNewer(loaded, bundled)) log.warn(companionAdvice({ kind: "newer", version: loaded, bundled })!.summary);
+    else fail(`Companion ${loaded} connected, expected ${bundled}; run wxt-me dev or wxt-me build to update it`);
     try {
       const info = await client.request<TargetInfoResult>({ type: "target", projectId: project.projectId }, 8000);
       if (!info.target) fail(`This project is not loaded in Chrome; load ${paths.live}`);
@@ -61,7 +69,9 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   }
 
   const installed = installedCompanionVersion();
-  if (installed && installed !== packageVersion()) fail(`Installed Companion files are ${installed}; run wxt-me setup`);
+  if (installed && installed !== bundled && !isNewer(installed, bundled)) {
+    fail(`Installed Companion files are ${installed}, expected ${bundled}; run wxt-me setup`);
+  }
 
   const live = validateBuild(paths.live, { projectId: project.projectId });
   if (live.ok) log.success(`Live build ${live.meta!.buildId} (${live.meta!.kind})`);

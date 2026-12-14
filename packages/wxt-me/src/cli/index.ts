@@ -2,11 +2,11 @@ import { mkdirSync } from "node:fs";
 import { defineCommand, runMain } from "citty";
 import type { TargetInfoResult } from "../protocol/index.ts";
 import { SUPPORTED_PLATFORMS } from "../shared/paths.ts";
+import { type CompanionState, companionAdvice, connectCompanion } from "./companion.ts";
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
 import { runPlainWxt } from "./environment.ts";
-import { connectHost } from "./host-client.ts";
-import { ensureHostCurrent, installCompanion, installedCompanionVersion, packageVersion } from "./install.ts";
+import { ensureHostCurrent, packageVersion } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { log } from "./log.ts";
 import { type Context, printLoadInstructions, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
@@ -61,17 +61,17 @@ async function openContext(passthrough: WxtPassthrough): Promise<Context & { rel
   const project = await loadProjectConfig(paths);
   const release = acquireLock(paths);
   if (await ensureHostCurrent()) log.info("Native host updated");
-  const client = await connectHost(project.projectId, {
+  const { client, state } = await connectCompanion(project.projectId, {
     waitMs: 35_000,
     onWait: () => log.info("Chrome is running; waiting for the Companion to connect…"),
+    onUpdate: (from, to) => log.info(`Updating Companion ${from} → ${to}`),
   });
   const ctx = { paths, project, client, passthrough, release };
+  reportCompanion(state);
   if (!client) {
-    log.warn("Companion is not connected. Builds will still be placed; Chrome picks them up on its next start.");
+    log.warn("Builds will still be placed; Chrome picks them up the next time the extension starts.");
     return ctx;
   }
-  log.success("Companion connected");
-  await syncCompanion(ctx);
   try {
     const info = await client.request<TargetInfoResult>({ type: "target", projectId: project.projectId }, 8000);
     if (!info.target) printLoadInstructions(ctx);
@@ -79,17 +79,17 @@ async function openContext(passthrough: WxtPassthrough): Promise<Context & { rel
   return ctx;
 }
 
-async function syncCompanion(ctx: Context) {
-  const expected = packageVersion();
-  if (ctx.client!.info.companionVersion === expected) return;
-  if (installedCompanionVersion() !== expected) await installCompanion();
-  log.info(`Updating Companion ${ctx.client!.info.companionVersion} → ${expected}`);
-  try {
-    await ctx.client!.request({ type: "reload-self" }, 3000);
-  } catch {}
-  ctx.client!.close();
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  ctx.client = await connectHost(ctx.project.projectId);
+function reportCompanion(state: CompanionState) {
+  if (state.kind === "current") log.success("Companion connected");
+  if (state.kind === "updated") log.success(`Companion updated to ${state.to}`);
+  const advice = companionAdvice(state);
+  if (!advice) return;
+  log.warn(advice.summary);
+  for (const step of advice.steps) {
+    const [first, ...rest] = step.split("\n");
+    log.plain(`  → ${first}`);
+    for (const line of rest) log.plain(`    ${line}`);
+  }
 }
 
 async function withContext(passthrough: WxtPassthrough, run: (ctx: Context) => Promise<number>): Promise<never> {

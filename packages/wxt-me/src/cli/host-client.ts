@@ -134,32 +134,49 @@ export function isChromeRunning(): boolean {
   });
 }
 
+export interface HostProbe {
+  client?: HostClient;
+  mismatchedHostProtocol?: number;
+}
+
 export async function connectHost(
   projectId?: string,
   options: { waitMs?: number; onWait?: () => void } = {},
 ): Promise<HostClient | undefined> {
-  const client = await connectOnce(projectId);
-  if (client || !options.waitMs || !isChromeRunning()) return client;
-  options.onWait?.();
-  const deadline = Date.now() + options.waitMs;
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    const retried = await connectOnce(projectId);
-    if (retried) return retried;
-  }
-  return undefined;
+  return (await probeHost(projectId, options)).client;
 }
 
-async function connectOnce(projectId?: string): Promise<HostClient | undefined> {
+export async function probeHost(
+  projectId?: string,
+  options: { waitMs?: number; onWait?: () => void } = {},
+): Promise<HostProbe> {
+  const probe = await connectOnce(projectId);
+  if (probe.client || probe.mismatchedHostProtocol !== undefined || !options.waitMs || !isChromeRunning()) return probe;
+  options.onWait?.();
+  const deadline = Date.now() + options.waitMs;
+  let last = probe;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    last = await connectOnce(projectId);
+    if (last.client || last.mismatchedHostProtocol !== undefined) return last;
+  }
+  return last;
+}
+
+async function connectOnce(projectId?: string): Promise<HostProbe> {
   const clients: HostClient[] = [];
+  let mismatchedHostProtocol: number | undefined;
   for (const path of listSockets()) {
     try {
       clients.push(await openClient(path, 1500));
-    } catch {}
+    } catch (error) {
+      const mismatch = /^protocol mismatch: host (\d+)/.exec((error as Error).message);
+      if (mismatch) mismatchedHostProtocol = Number(mismatch[1]);
+    }
   }
   if (clients.length <= 1 || !projectId) {
     for (const client of clients.slice(1)) client.close();
-    return clients[0];
+    return { client: clients[0], mismatchedHostProtocol };
   }
   let chosen: HostClient | undefined;
   for (const client of clients) {
@@ -171,5 +188,5 @@ async function connectOnce(projectId?: string): Promise<HostClient | undefined> 
   }
   chosen ??= clients[0];
   for (const client of clients) if (client !== chosen) client.close();
-  return chosen;
+  return { client: chosen, mismatchedHostProtocol };
 }

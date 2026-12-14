@@ -4,9 +4,10 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { styleText } from "node:util";
 import type { TargetInfoResult } from "../protocol/index.ts";
+import { companionDir } from "../shared/paths.ts";
+import { companionAdvice, connectCompanion, isCompanionReady, prepareCompanionFiles } from "./companion.ts";
 import { goToFolderShortcut, runCommand } from "./environment.ts";
-import { connectHost } from "./host-client.ts";
-import { installCompanion, installHost } from "./install.ts";
+import { hostManifestPath, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { bold, log } from "./log.ts";
 import { setScripts } from "./package-json.ts";
@@ -15,6 +16,7 @@ import { loadProjectConfig, type ProjectPaths, saveProjectConfig } from "./proje
 
 const DEV_SCRIPT = "wxt-me dev";
 const STANDALONE_SCRIPT = "wxt-me build";
+const SETUP_WAIT_MS = 10_000;
 
 export interface SetupOptions {
   key: boolean;
@@ -22,12 +24,14 @@ export interface SetupOptions {
 }
 
 export async function runSetup(paths: ProjectPaths, options: SetupOptions): Promise<number> {
+  const firstInstall = !existsSync(hostManifestPath());
   const host = await installHost();
   log.success(`Native host registered (${host.manifest})`);
   log.step(`node: ${host.node}`);
 
-  const companionPath = await installCompanion();
-  log.success(`Companion copied to ${companionPath}`);
+  const companionFiles = await prepareCompanionFiles({ refresh: true });
+  if (companionFiles.copied) log.success(`Companion ${companionFiles.version} copied to ${companionDir()}`);
+  else log.success(`Companion ${companionFiles.version} is already in ${companionDir()}`);
 
   const project = await loadProjectConfig(paths);
   if (options.key && !project.key) {
@@ -41,7 +45,15 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
   await updateScripts(paths.root);
 
   const release = acquireLock(paths);
-  const client = await connectHost(project.projectId);
+  const { client, state: companion } = await connectCompanion(project.projectId, {
+    waitMs: firstInstall ? 0 : SETUP_WAIT_MS,
+    onWait: () => log.info("Chrome is running; waiting for the Companion to connect…"),
+    onUpdate: (from, to) => log.info(`Updating Companion ${from} → ${to}`),
+  });
+  if (companion.kind === "current") log.success(`Companion ${companion.version} connected`);
+  if (companion.kind === "updated") log.success(`Companion updated ${companion.from} → ${companion.to}`);
+  const advice = companionAdvice(companion);
+  if (advice) log.warn(advice.summary);
   const ctx: Context = { paths, project, client, passthrough: options.passthrough };
   let targetLoaded = false;
   try {
@@ -55,28 +67,32 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
     release();
   }
 
-  const devCommand = `${runCommand(paths.root)} dev`;
-  const toLoad = [
-    ...(client ? [] : [{ label: "WXT Me Companion", path: companionPath }]),
-    ...(targetLoaded ? [] : [{ label: "Your extension", path: paths.live }]),
+  const command = styleText(["bold", "green"], `${runCommand(paths.root)} dev`);
+  const steps = [
+    ...(advice?.steps ?? []),
+    ...(targetLoaded
+      ? []
+      : [
+          `${client ? "" : "If your extension is not listed yet: "}Load unpacked → ${goToFolderShortcut()} → paste the path → ${bold("your extension")}\n${styleText("cyan", paths.live)}`,
+        ]),
   ];
-  const command = styleText(["bold", "green"], devCommand);
   log.plain();
-  if (!toLoad.length) {
+  if (!steps.length) {
     log.success(`All set. Start developing with ${command}`);
     printDevBehavior("  ");
     return 0;
   }
+  if (!targetLoaded && isCompanionReady(companion)) {
+    steps.unshift(`Open ${styleText("cyan", "chrome://extensions")} and turn on Developer mode`);
+  }
+  steps.push(`Start developing with ${command}`);
   log.plain(bold("Next steps:"));
-  log.plain();
-  log.plain(`  1. Open ${styleText("cyan", "chrome://extensions")} and turn on Developer mode`);
-  toLoad.forEach(({ label, path }, index) => {
+  steps.forEach((step, index) => {
+    const [first, ...rest] = step.split("\n");
     log.plain();
-    log.plain(`  ${index + 2}. Load unpacked → ${goToFolderShortcut()} → paste the path → ${label}`);
-    log.plain(styleText("cyan", `     ${path}`));
+    log.plain(`  ${index + 1}. ${first}`);
+    for (const line of rest) log.plain(`     ${line}`);
   });
-  log.plain();
-  log.plain(`  ${toLoad.length + 2}. Start developing with ${command}`);
   printDevBehavior("     ");
   log.plain();
   return 0;
