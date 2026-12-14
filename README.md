@@ -33,8 +33,8 @@ build`, so a shared `dev` script keeps working for teammates on Windows.
 ## Setup
 
 ```bash
-npm i -D wxt-me        # or: pnpm add -D wxt-me / yarn add -D wxt-me / bun add -d wxt-me
-npx wxt-me setup       # or: pnpm exec wxt-me setup / yarn wxt-me setup / bunx wxt-me setup
+npm i -D wxt-me
+npx wxt-me setup
 ```
 
 `setup`:
