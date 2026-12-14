@@ -141,6 +141,7 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(/Reloaded .* \(Dev\)/);
       writeFileSync(backgroundPath, `${original}\nconst broken = ;\n`);
       await dev.waitFor(/SyntaxError|Unexpected token/, 30_000);
+      await new Promise((r) => setTimeout(r, 2000));
       writeFileSync(backgroundPath, `${original}\nconsole.log("fixed");\n`);
       await waitUntil(
         async () => readFileSync(join(live(), "background.js"), "utf8"),
