@@ -1,9 +1,3 @@
-export interface ScriptEntry {
-  name: string;
-  command: string;
-  after?: string;
-}
-
 interface Property {
   key: string;
   start: number;
@@ -17,13 +11,7 @@ interface ObjectSpan {
   props: Property[];
 }
 
-export function setScripts(raw: string, entries: ScriptEntry[]): string {
-  let text = raw;
-  for (const entry of entries) text = setScript(text, entry);
-  return text;
-}
-
-function setScript(text: string, { name, command, after }: ScriptEntry): string {
+export function setScript(text: string, name: string, command: string): string {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const unit = detectIndentUnit(text);
   const value = JSON.stringify(command);
@@ -43,9 +31,9 @@ function setScript(text: string, { name, command, after }: ScriptEntry): string 
     return splice(text, existing.valueStart, existing.end, value);
   }
 
-  const anchor = scripts.props.find((p) => p.key === after) ?? scripts.props.at(-1);
   const parentIndent = lineIndent(text, scriptsProp.start);
-  return insertProperty(text, scripts, anchor, `${JSON.stringify(name)}: ${value}`, unit, eol, parentIndent);
+  const body = `${JSON.stringify(name)}: ${value}`;
+  return insertProperty(text, scripts, scripts.props.at(-1), body, unit, eol, parentIndent);
 }
 
 function insertProperty(

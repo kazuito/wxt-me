@@ -40,7 +40,7 @@ npx wxt-me setup
 2. copies the **WXT Me Companion** extension to `<data dir>/wxt-me/companion`,
 3. builds a standalone version of your extension into `.wxt-me/chrome-mv3`,
 4. adds `.wxt-me/` to `.gitignore`,
-5. changes the `dev` script to `wxt-me dev` and adds `build:standalone`.
+5. changes the `dev` script to `wxt-me dev`.
 
 Then follow the next steps `setup` prints: once, in `chrome://extensions`, turn on **Developer mode** and use **Load
 unpacked** for each folder that is not loaded yet (press ⌘⇧G on macOS or Ctrl+L on Linux in the folder picker and paste

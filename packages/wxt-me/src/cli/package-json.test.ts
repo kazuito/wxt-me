@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type ScriptEntry, setScripts } from "./package-json.ts";
+import { setScript } from "./package-json.ts";
 
-const ENTRIES: ScriptEntry[] = [
-  { name: "dev", command: "wxt-me dev" },
-  { name: "build:standalone", command: "wxt-me build", after: "build" },
-];
-
-describe("setScripts", () => {
+describe("setScript", () => {
   it("replaces an existing value on its own line", () => {
     const raw = `{
   "name": "x",
@@ -18,12 +13,11 @@ describe("setScripts", () => {
   "files": ["dist"]
 }
 `;
-    expect(setScripts(raw, ENTRIES)).toBe(`{
+    expect(setScript(raw, "dev", "wxt-me dev")).toBe(`{
   "name": "x",
   "scripts": {
     "dev": "wxt-me dev",
     "build": "wxt build",
-    "build:standalone": "wxt-me build",
     "zip": "wxt zip"
   },
   "files": ["dist"]
@@ -31,44 +25,42 @@ describe("setScripts", () => {
 `);
   });
 
-  it("appends to the end when there is no anchor", () => {
+  it("appends to the end when missing", () => {
     const raw = `{
 \t"scripts": {
 \t\t"zip": "wxt zip"
 \t}
 }`;
-    expect(setScripts(raw, ENTRIES)).toBe(`{
+    expect(setScript(raw, "dev", "wxt-me dev")).toBe(`{
 \t"scripts": {
 \t\t"zip": "wxt zip",
-\t\t"dev": "wxt-me dev",
-\t\t"build:standalone": "wxt-me build"
+\t\t"dev": "wxt-me dev"
 \t}
 }`);
   });
 
-  it("leaves matching values untouched", () => {
-    const raw = `{ "scripts": { "build": "b", "dev": "wxt-me dev", "build:standalone": "wxt-me build" } }`;
-    expect(setScripts(raw, ENTRIES)).toBe(raw);
+  it("leaves a matching value untouched", () => {
+    const raw = `{ "scripts": { "build": "b", "dev": "wxt-me dev" } }`;
+    expect(setScript(raw, "dev", "wxt-me dev")).toBe(raw);
   });
 
   it("fills an empty scripts object", () => {
-    expect(setScripts(`{\n  "scripts": {}\n}\n`, ENTRIES)).toBe(
-      `{\n  "scripts": {\n    "dev": "wxt-me dev",\n    "build:standalone": "wxt-me build"\n  }\n}\n`,
+    expect(setScript(`{\n  "scripts": {}\n}\n`, "dev", "wxt-me dev")).toBe(
+      `{\n  "scripts": {\n    "dev": "wxt-me dev"\n  }\n}\n`,
     );
   });
 
   it("adds scripts when missing", () => {
-    expect(setScripts(`{\n  "name": "x"\n}\n`, ENTRIES)).toBe(
-      `{\n  "name": "x",\n  "scripts": {\n    "dev": "wxt-me dev",\n    "build:standalone": "wxt-me build"\n  }\n}\n`,
+    expect(setScript(`{\n  "name": "x"\n}\n`, "dev", "wxt-me dev")).toBe(
+      `{\n  "name": "x",\n  "scripts": {\n    "dev": "wxt-me dev"\n  }\n}\n`,
     );
   });
 
   it("handles escaped strings and nested values", () => {
     const raw = `{\n  "a": {"b": ["}", "\\"{"]},\n  "scripts": {\n    "build": "echo \\"}\\""\n  }\n}\n`;
-    const out = setScripts(raw, ENTRIES);
+    const out = setScript(raw, "dev", "wxt-me dev");
     expect(JSON.parse(out).scripts).toEqual({
       build: 'echo "}"',
-      "build:standalone": "wxt-me build",
       dev: "wxt-me dev",
     });
     expect(out.startsWith(`{\n  "a": {"b": ["}", "\\"{"]},\n`)).toBe(true);

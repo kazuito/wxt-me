@@ -11,12 +11,11 @@ import { goToFolderShortcut, runCommand } from "./environment.ts";
 import { hostManifestPath, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { bold, log } from "./log.ts";
-import { setScripts } from "./package-json.ts";
+import { setScript } from "./package-json.ts";
 import { type Context, markVerified, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { loadProjectConfig, type ProjectPaths, saveProjectConfig } from "./project.ts";
 
 const DEV_SCRIPT = "wxt-me dev";
-const STANDALONE_SCRIPT = "wxt-me build";
 const SETUP_WAIT_MS = 10_000;
 const AUTO_CONNECT_WAIT_MS = 35_000;
 const TARGET_WAIT_MS = 10_000;
@@ -46,7 +45,7 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
   }
 
   await updateGitignore(paths.root);
-  await updateScripts(paths.root);
+  await updateDevScript(paths.root);
 
   const release = acquireLock(paths);
   const connect = (waitMs: number) =>
@@ -170,23 +169,13 @@ async function updateGitignore(root: string) {
   log.success("Added .wxt-me/ to .gitignore");
 }
 
-async function updateScripts(root: string) {
+async function updateDevScript(root: string) {
   const path = join(root, "package.json");
   const raw = readFileSync(path, "utf8");
-  const scripts = JSON.parse(raw).scripts ?? {};
-  const changes: string[] = [];
-  if (scripts.dev !== DEV_SCRIPT) {
-    changes.push(`- "dev": ${JSON.stringify(scripts.dev ?? null)}`, `+ "dev": "${DEV_SCRIPT}"`);
-  }
-  if (scripts["build:standalone"] !== STANDALONE_SCRIPT) {
-    changes.push(`+ "build:standalone": "${STANDALONE_SCRIPT}"`);
-  }
-  if (!changes.length) return;
-  const updated = setScripts(raw, [
-    { name: "dev", command: DEV_SCRIPT },
-    { name: "build:standalone", command: STANDALONE_SCRIPT, after: "build" },
-  ]);
-  await writeFile(path, updated);
-  log.success("Updated package.json scripts");
-  for (const line of changes) log.step(line);
+  const current = JSON.parse(raw).scripts?.dev;
+  if (current === DEV_SCRIPT) return;
+  await writeFile(path, setScript(raw, "dev", DEV_SCRIPT));
+  log.success("Updated the dev script in package.json");
+  if (current !== undefined) log.step(`- "dev": ${JSON.stringify(current)}`);
+  log.step(`+ "dev": "${DEV_SCRIPT}"`);
 }
