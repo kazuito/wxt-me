@@ -9,7 +9,7 @@ import { loadUnpackedExtension, shouldInstallCompanion } from "./auto-install.ts
 import { companionAdvice, connectCompanion, isCompanionReady, prepareCompanionFiles } from "./companion.ts";
 import { goToFolderShortcut, runCommand } from "./environment.ts";
 import { hostManifestPath, installHost } from "./install.ts";
-import { acquireLock } from "./lock.ts";
+import { acquireLock, RECOVERY_WAIT_MESSAGE } from "./lock.ts";
 import { bold, log } from "./log.ts";
 import { setScript } from "./package-json.ts";
 import { type Context, markVerified, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
@@ -47,7 +47,9 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
   await updateGitignore(paths.root);
   await updateDevScript(paths.root);
 
-  const release = acquireLock(paths);
+  const { release } = await acquireLock(paths, {
+    onWaitForRecovery: () => log.info(RECOVERY_WAIT_MESSAGE),
+  });
   const connect = (waitMs: number) =>
     connectCompanion(project.projectId, {
       waitMs,

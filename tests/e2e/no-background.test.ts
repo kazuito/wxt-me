@@ -38,8 +38,9 @@ describe("project without a background", () => {
         await dev.waitFor(/Reloaded .* \(Dev\)/);
         dev.process.kill("SIGINT");
         await dev.waitFor(/Ready for offline use/, 120_000);
+        expect(await dev.exited).toBe(0);
       } finally {
-        dev.process.kill("SIGKILL");
+        await dev.killWithGuard();
       }
       expect(await targetExtension(context)).toMatchObject({ name: "wxt-me No Background Example", enabled: true });
     } finally {

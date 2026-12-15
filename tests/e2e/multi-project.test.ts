@@ -52,7 +52,7 @@ describe("one Companion, several projects", () => {
           expect(await dev.exited).toBe(0);
         }
       } finally {
-        for (const dev of devs) dev.process.kill("SIGKILL");
+        for (const dev of devs) await dev.killWithGuard();
       }
       const names = (await extensions(context)).map((e) => e.name).sort();
       expect(names).toEqual(["WXT Me Companion", BASIC, NO_BACKGROUND]);

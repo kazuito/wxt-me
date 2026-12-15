@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext } from "playwright";
@@ -8,6 +9,7 @@ import {
   type Env,
   launchChrome,
   prepareProject,
+  projectProcesses,
   type Run,
   runCli,
   serviceWorkerFor,
@@ -125,10 +127,11 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(/Ready for offline use/, 120_000);
       expect(await dev.exited).toBe(0);
     } finally {
-      dev.process.kill("SIGKILL");
+      await dev.killWithGuard();
     }
     expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: BASE_NAME, enabled: true });
     expect(liveMeta().kind).toBe("standalone");
+    expect(projectProcesses(project)).toEqual([]);
     expect(await storage()).toEqual({ marker: "kept" });
     expect(await countInjections(context)).toBe(1);
   });
@@ -170,7 +173,7 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(/Ready for offline use/, 120_000);
       expect(await dev.exited).toBe(0);
     } finally {
-      dev.process.kill("SIGKILL");
+      await dev.killWithGuard();
       writeFileSync(backgroundPath, original);
     }
   });
@@ -186,8 +189,9 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(/Standalone build aborted/, 60_000);
       expect(await dev.exited).toBe(1);
     } finally {
-      dev.process.kill("SIGKILL");
+      await dev.killWithGuard();
     }
+    expect(projectProcesses(project)).toEqual([]);
     expect(liveMeta()).toMatchObject({ buildId: lastGood.buildId, kind: "standalone" });
     expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: BASE_NAME, enabled: true });
   });
@@ -207,31 +211,163 @@ describe("basic example lifecycle", () => {
       await dev.waitFor(new RegExp(`Reloaded ${BASE_NAME}\\n`), 60_000);
       expect(await dev.exited).toBe(1);
     } finally {
-      dev.process.kill("SIGKILL");
+      await dev.killWithGuard();
       writeFileSync(backgroundPath, original);
     }
     expect(liveMeta()).toMatchObject({ buildId: lastGood.buildId, kind: "standalone" });
     expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: BASE_NAME, enabled: true });
   });
 
-  it("recovers from a dev session that was killed", async () => {
-    const dev = runCli(env, project, ["dev"]);
-    await dev.waitFor(/Reloaded .* \(Dev\)/);
-    dev.process.kill("SIGKILL");
-    await dev.exited;
-    const { execFileSync } = await import("node:child_process");
-    const orphans = () => {
-      try {
-        return execFileSync("pgrep", ["-f", `child.mjs.*${project}`], { encoding: "utf8" }).trim();
-      } catch {
-        return "";
-      }
-    };
+  const state = () => JSON.parse(readFileSync(join(project, ".wxt-me/state.json"), "utf8"));
+  const recoverLog = () => {
+    const path = join(project, ".wxt-me/recover.log");
+    return existsSync(path) ? readFileSync(path, "utf8") : "no recover.log";
+  };
+  const expectRecovered = async (previousBuildId: string) => {
     await waitUntil(
-      async () => orphans(),
-      (pids) => pids === "",
+      async () => ({ meta: liveMeta(), state: state(), processes: projectProcesses(project) }),
+      ({ meta, state, processes }) =>
+        meta.kind === "standalone" &&
+        meta.buildId !== previousBuildId &&
+        state.phase === "idle" &&
+        processes.length === 0,
+      90_000,
+    ).catch((error) => {
+      throw new Error(`not recovered\n${recoverLog()}`, { cause: error });
+    });
+    expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: BASE_NAME, enabled: true });
+    expect(await storage()).toEqual({ marker: "kept" });
+  };
+
+  it.each(["SIGHUP", "SIGKILL"] as const)("returns to standalone by itself after %s", async (signal) => {
+    const previous = liveMeta().buildId;
+    const dev = runCli(env, project, ["dev"]);
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+      expect(projectProcesses(project)).toHaveLength(2);
+      dev.process.kill(signal);
+      await dev.exited;
+      await expectRecovered(previous);
+    } finally {
+      await dev.killWithGuard();
+    }
+  });
+
+  it("returns to standalone when killed during the final standalone build", async () => {
+    const previous = liveMeta().buildId;
+    const dev = runCli(env, project, ["dev"]);
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+      dev.process.kill("SIGINT");
+      await waitUntil(
+        async () => state().phase,
+        (phase) => phase === "building",
+      );
+      dev.process.kill("SIGHUP");
+      await dev.exited;
+      await expectRecovered(previous);
+    } finally {
+      await dev.killWithGuard();
+    }
+  });
+
+  it("aborts the standalone build on Ctrl+C after the dev server crashed", async () => {
+    const previous = liveMeta().buildId;
+    const dev = runCli(env, project, ["dev"]);
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+      spawnSync("pkill", ["-KILL", "-P", String(dev.process.pid), "-f", "child\\.mjs"]);
+      await waitUntil(
+        async () => state().phase,
+        (phase) => phase === "building",
+      );
+      dev.process.kill("SIGINT");
+      expect(await dev.exited, dev.output()).toBe(1);
+      expect(dev.output()).toMatch(/Standalone build aborted/);
+      expect(dev.output()).not.toMatch(/Dev server stopped/);
+    } finally {
+      await dev.killWithGuard();
+    }
+    expect(projectProcesses(project)).toEqual([]);
+    expect(liveMeta().buildId).toBe(previous);
+  });
+
+  it("ignores signals sent to the guard", async () => {
+    const previous = liveMeta().buildId;
+    const dev = runCli(env, project, ["dev"]);
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+      spawnSync("pkill", ["-TERM", "-P", String(dev.process.pid)]);
+      dev.process.kill("SIGKILL");
+      await dev.exited;
+      await expectRecovered(previous);
+    } finally {
+      await dev.killWithGuard();
+    }
+  });
+
+  it("restores the last good build when the source is broken during recovery", async () => {
+    const previous = liveMeta().buildId;
+    const dev = runCli(env, project, ["dev"]);
+    const backgroundPath = join(project, "entrypoints/background.ts");
+    const original = readFileSync(backgroundPath, "utf8");
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+      writeFileSync(backgroundPath, `${original}\nconst broken = ;\n`);
+      dev.process.kill("SIGHUP");
+      await dev.exited;
+      await waitUntil(
+        async () => projectProcesses(project),
+        (processes) => processes.length === 0,
+        60_000,
+      );
+      expect(recoverLog()).toMatch(/Standalone build failed/);
+    } finally {
+      await dev.killWithGuard();
+      writeFileSync(backgroundPath, original);
+    }
+    expect(liveMeta()).toMatchObject({ buildId: previous, kind: "standalone" });
+    expect(state().phase).toBe("idle");
+    expect(await targetExtension(context)).toMatchObject({ id: extensionId, name: BASE_NAME, enabled: true });
+  });
+
+  it("makes a new dev wait until a stuck child of the previous session is gone and recovered", async () => {
+    const first = runCli(env, project, ["dev"]);
+    let second: Run | undefined;
+    try {
+      await first.waitFor(/Reloaded .* \(Dev\)/);
+      spawnSync("pkill", ["-STOP", "-P", String(first.process.pid), "-f", "child\\.mjs"]);
+      first.process.kill("SIGKILL");
+      await first.exited;
+      second = runCli(env, project, ["dev"]);
+      await second.waitFor(/Finishing the recovery/);
+      expect(projectProcesses(project)).toHaveLength(2);
+      await second.waitFor(/Last good build saved/);
+      expect(recoverLog()).toMatch(/Standalone build completed/);
+      expect(second.output()).not.toMatch(/did not stop cleanly/);
+      await second.waitFor(/Reloaded .* \(Dev\)/);
+      second.process.kill("SIGINT");
+      expect(await second.exited, second.output()).toBe(0);
+    } finally {
+      await first.killWithGuard();
+      await second?.killWithGuard();
+    }
+    expect(projectProcesses(project)).toEqual([]);
+  });
+
+  it("recovers on the next run when the guard was killed too", async () => {
+    const dev = runCli(env, project, ["dev"]);
+    try {
+      await dev.waitFor(/Reloaded .* \(Dev\)/);
+    } finally {
+      await dev.killWithGuard();
+    }
+    await waitUntil(
+      async () => projectProcesses(project),
+      (processes) => processes.length === 0,
       10_000,
     );
+    expect(liveMeta().kind).toBe("development");
 
     const build = runCli(env, project, ["build"]);
     expect(await build.exited, build.output()).toBe(0);
@@ -262,7 +398,6 @@ describe("basic example lifecycle", () => {
   });
 
   it("keeps wxt build output free of wxt-me code", async () => {
-    const { spawnSync } = await import("node:child_process");
     const wxtBin = join(project, "node_modules/wxt/bin/wxt.mjs");
     const result = spawnSync(process.execPath, [wxtBin, "build"], { cwd: project, env: env.env, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);

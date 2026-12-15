@@ -16,6 +16,7 @@ export default defineConfig([
     entry: {
       cli: "src/cli/index.ts",
       child: "src/cli/child.ts",
+      guard: "src/cli/guard.ts",
     },
     format: "esm",
     platform: "node",

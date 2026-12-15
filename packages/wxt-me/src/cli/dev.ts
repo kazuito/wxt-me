@@ -5,6 +5,7 @@ import {
   describeReloadFailure,
   inlineConfig,
   markVerified,
+  passthroughArgs,
   printLoadInstructions,
   promoteLiveToLastGood,
   reloadLive,
@@ -13,7 +14,7 @@ import {
   type StandaloneHandle,
 } from "./pipeline.ts";
 import { createBuildId, readLastGood, writeState } from "./project.ts";
-import { spawnWxt } from "./spawn.ts";
+import { spawnGuard, spawnWxt } from "./spawn.ts";
 import { validateBuild } from "./validate.ts";
 
 export async function runDev(ctx: Context): Promise<number> {
@@ -22,6 +23,14 @@ export async function runDev(ctx: Context): Promise<number> {
   const lastGood = readLastGood(ctx.paths);
   if (lastGood) log.success("Last good build saved");
   else log.warn("No standalone build yet. One will be created when the dev server stops.");
+
+  const guard = spawnGuard({
+    root: ctx.paths.root,
+    logPath: ctx.paths.recoverLog,
+    buildArgs: passthroughArgs(ctx.passthrough),
+  });
+  ctx.guard = guard;
+  if (guard.pid) ctx.lock?.attachGuard(guard.pid);
 
   const buildId = createBuildId("development");
   await writeState(ctx.paths, "dev", { buildId });
@@ -53,10 +62,11 @@ export async function runDev(ctx: Context): Promise<number> {
       reloadQueue = reloadQueue.then(reloadDev);
     }
   });
+  guard.watch(child);
 
-  let stopping: Promise<number> | undefined;
+  let stopping = false;
+  let finishing = false;
   let standalone: StandaloneHandle | undefined;
-  let interrupts = 0;
 
   const stop = async (): Promise<number> => {
     await child.stop();
@@ -70,18 +80,23 @@ export async function runDev(ctx: Context): Promise<number> {
 
   return new Promise<number>((resolve) => {
     const onSignal = () => {
-      interrupts++;
-      if (interrupts === 1) {
-        stopping = stop();
-        void stopping.then(finish);
+      if (finishing) return;
+      if (!stopping) {
+        stopping = true;
+        void stop().then(finish);
       } else if (standalone) {
-        log.warn("Aborting the standalone build…");
-        standalone.abort();
+        log.warn(
+          standalone.abort()
+            ? "Aborting the standalone build…"
+            : "The standalone build is already in place; finishing the reload…",
+        );
       } else {
         child.kill();
       }
     };
-    const finish = (code: number) => {
+    const finish = async (code: number) => {
+      finishing = true;
+      await guard.release();
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
       resolve(code);
@@ -91,13 +106,14 @@ export async function runDev(ctx: Context): Promise<number> {
 
     void child.exited.then(async (code) => {
       if (stopping) return;
+      stopping = true;
       log.error(`WXT dev server exited (${code ?? "signal"})`);
       if (!firstBuildDone || !existsSync(ctx.paths.live)) await restoreAndReload(ctx);
       else {
         standalone = runStandalone(ctx);
         await standalone.done;
       }
-      finish(1);
+      await finish(1);
     });
   });
 }

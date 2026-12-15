@@ -66,9 +66,14 @@ installed Companion version with the bundled one and updates it via `reload-self
   in `pipeline.ts` finishes interrupted swaps after a crash. `lock` (pid + process start time) allows one CLI per project.
 - `dev.ts`: each `build-done` triggers a debounced reload. The first Ctrl+C stops the dev child and runs a standalone
   build; a second Ctrl+C aborts it.
+- `guard.ts` is a detached process that `dev` starts before the dev child and kills on a normal exit. If the CLI dies (IPC
+  `disconnect`), it waits for the CLI and its WXT children to exit, then runs `wxt-me build` with `WXTME_RECOVERY=1`,
+  logging to `recover.log`. The lock also names the guard, so other commands wait from the CLI's death until the recovery
+  is over instead of failing or writing to the same output.
 
 ## Gotchas
 
+- In E2E tests, stop a `dev` run with `killWithGuard()`; killing only the CLI starts a background recovery build.
 - Use `WXTME_HOME` / `WXTME_NMH_DIR` for overrides; a `WXT_` prefix would leak into `import.meta.env`.
 - Chrome disables unpacked extensions on `runtime.reload` if Developer mode is off; the E2E harness turns it on via
   `chrome://extensions`.

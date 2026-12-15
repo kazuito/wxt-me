@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { BuildKind } from "../protocol/index.ts";
+import { readBuildMeta } from "./validate.ts";
 
 export interface ProjectPaths {
   root: string;
@@ -17,6 +18,7 @@ export interface ProjectPaths {
   projectJson: string;
   stateJson: string;
   lock: string;
+  recoverLog: string;
 }
 
 export function projectPaths(root: string): ProjectPaths {
@@ -34,6 +36,7 @@ export function projectPaths(root: string): ProjectPaths {
     projectJson: join(dir, "project.json"),
     stateJson: join(dir, "state.json"),
     lock: join(dir, "lock"),
+    recoverLog: join(dir, "recover.log"),
   };
 }
 
@@ -91,11 +94,13 @@ export interface LastGood {
 }
 
 export function readLastGood(paths: ProjectPaths): LastGood | undefined {
-  if (!existsSync(paths.lastGood)) return undefined;
+  const buildId = readBuildMeta(paths.lastGood)?.buildId;
+  if (!buildId) return undefined;
   try {
-    return JSON.parse(readFileSync(paths.lastGoodJson, "utf8")) as LastGood;
+    const saved = JSON.parse(readFileSync(paths.lastGoodJson, "utf8")) as LastGood;
+    return { buildId, verified: saved.verified && saved.buildId === buildId };
   } catch {
-    return undefined;
+    return { buildId, verified: false };
   }
 }
 

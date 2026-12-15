@@ -7,6 +7,7 @@ import type { BuildKind, ReloadResult } from "../protocol/index.ts";
 import { goToFolderShortcut } from "./environment.ts";
 import { recoverSwap, restoreLastGood, saveLastGood, swapIntoLive } from "./fsops.ts";
 import type { HostClient } from "./host-client.ts";
+import type { Lock } from "./lock.ts";
 import { bold, log } from "./log.ts";
 import {
   createBuildId,
@@ -17,7 +18,7 @@ import {
   writeJsonAtomic,
   writeState,
 } from "./project.ts";
-import { spawnWxt, type WxtChild } from "./spawn.ts";
+import { type Guard, spawnWxt, type WxtChild } from "./spawn.ts";
 import { expectedName, readBuildMeta, validateBuild } from "./validate.ts";
 
 export interface WxtPassthrough {
@@ -30,6 +31,15 @@ export interface Context {
   project: ProjectConfig;
   client?: HostClient;
   passthrough: WxtPassthrough;
+  guard?: Guard;
+  lock?: Lock;
+}
+
+export function passthroughArgs({ mode, filterEntrypoints }: WxtPassthrough): string[] {
+  return [
+    ...(mode ? [`--mode=${mode}`] : []),
+    ...(filterEntrypoints?.length ? [`--filter-entrypoint=${filterEntrypoints.join(",")}`] : []),
+  ];
 }
 
 export function inlineConfig(ctx: Context, kind: BuildKind, buildId: string): InlineConfig {
@@ -162,12 +172,13 @@ export async function restoreAndReload(ctx: Context): Promise<boolean> {
 
 export interface StandaloneHandle {
   done: Promise<boolean>;
-  abort(): void;
+  abort(): boolean;
 }
 
 export function runStandalone(ctx: Context, options: { quietIfNotLoaded?: boolean } = {}): StandaloneHandle {
   let child: WxtChild | undefined;
   let aborted = false;
+  let publishing = false;
   const done = (async () => {
     const buildId = createBuildId("standalone");
     await writeState(ctx.paths, "building", { buildId });
@@ -175,6 +186,7 @@ export function runStandalone(ctx: Context, options: { quietIfNotLoaded?: boolea
     let code: number | null = 1;
     if (!aborted) {
       child = spawnWxt(ctx.paths.root, "build", inlineConfig(ctx, "standalone", buildId), () => {});
+      ctx.guard?.watch(child);
       code = await child.exited;
     }
     if (aborted || code !== 0) {
@@ -194,6 +206,7 @@ export function runStandalone(ctx: Context, options: { quietIfNotLoaded?: boolea
       await restoreAndReload(ctx);
       return false;
     }
+    publishing = true;
     log.success("Standalone build completed");
     await swapIntoLive(ctx.paths, buildId);
     await writeState(ctx.paths, "published", { buildId });
@@ -202,8 +215,10 @@ export function runStandalone(ctx: Context, options: { quietIfNotLoaded?: boolea
   return {
     done,
     abort() {
+      if (publishing) return false;
       aborted = true;
       child?.kill();
+      return true;
     },
   };
 }
@@ -239,6 +254,15 @@ async function publish(ctx: Context, buildId: string, quietIfNotLoaded = false):
   return false;
 }
 
+async function ensureStandalone(ctx: Context): Promise<void> {
+  if (validateBuild(ctx.paths.live, { kind: "standalone", projectId: ctx.project.projectId }).ok) {
+    await writeState(ctx.paths, "idle");
+    return;
+  }
+  log.warn("The previous build did not finish; restoring the last known good build.");
+  await restoreAndReload(ctx);
+}
+
 export async function recover(ctx: Context): Promise<void> {
   const state = readState(ctx.paths);
   switch (state.phase) {
@@ -250,16 +274,16 @@ export async function recover(ctx: Context): Promise<void> {
       return;
     case "building":
       await rm(ctx.paths.stagingBase, { recursive: true, force: true });
-      await writeState(ctx.paths, "idle");
+      await ensureStandalone(ctx);
       return;
     case "swapping": {
-      const result = await recoverSwap(ctx.paths);
+      const result = await recoverSwap(ctx.paths, state.buildId);
       log.warn(`Recovered an interrupted swap (${result}).`);
       if (result === "completed" && state.buildId) {
         await writeState(ctx.paths, "published", { buildId: state.buildId });
         await publish(ctx, state.buildId);
       } else {
-        await writeState(ctx.paths, "idle");
+        await ensureStandalone(ctx);
       }
       return;
     }

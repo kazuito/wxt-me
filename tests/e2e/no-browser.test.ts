@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createEnv, type Env, prepareProject, repoRoot, runCli, waitUntil } from "./harness.ts";
+import { createEnv, type Env, prepareProject, type Run, repoRoot, runCli, waitUntil } from "./harness.ts";
 
 const registerFakeWebExt = pathToFileURL(join(repoRoot, "tests/e2e/fixtures/fake-web-ext/register.mjs")).href;
 
@@ -23,10 +23,10 @@ function withFakeWebExt(env: Env): { env: Env; events: () => string[] } {
   };
 }
 
-async function stop(process: { kill(signal: NodeJS.Signals): boolean }, exited: Promise<unknown>) {
-  process.kill("SIGINT");
-  const timer = setTimeout(() => process.kill("SIGKILL"), 120_000);
-  await exited;
+async function stop(run: Run) {
+  run.process.kill("SIGINT");
+  const timer = setTimeout(() => void run.killWithGuard(), 120_000);
+  await run.exited;
   clearTimeout(timer);
 }
 
@@ -62,7 +62,7 @@ describe("browser runner", () => {
     try {
       await dev.waitFor(/as an unpacked extension manually|Opened browser/);
     } finally {
-      await stop(dev.process, dev.exited);
+      await stop(dev);
     }
     expect(dev.output()).not.toMatch(/Opened browser/);
     expect(events()).toContain("imported");

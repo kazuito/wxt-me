@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,6 +54,16 @@ export interface Run {
   output(): string;
   waitFor(pattern: RegExp, timeoutMs?: number): Promise<void>;
   exited: Promise<number | null>;
+  killWithGuard(): Promise<void>;
+}
+
+function pgrep(pattern: string, parent?: string): string[] {
+  const args = [...(parent ? ["-P", parent] : []), "-f", pattern];
+  return spawnSync("pgrep", args, { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+}
+
+export function projectProcesses(project: string): string[] {
+  return pgrep(`(guard|child)\\.mjs.*"${project}"`);
 }
 
 export function runCli(env: Env, cwd: string, args: string[]): Run {
@@ -72,6 +82,16 @@ export function runCli(env: Env, cwd: string, args: string[]): Run {
     process: child,
     output: () => output,
     exited,
+    async killWithGuard() {
+      const guards = pgrep(`guard\\.mjs.*"${cwd}"`);
+      const recoveries = guards.flatMap((pid) => pgrep("cli\\.mjs build", pid));
+      for (const pid of [...guards, ...recoveries]) spawnSync("kill", ["-KILL", pid]);
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+        await exited;
+      }
+      for (const pid of projectProcesses(cwd)) spawnSync("kill", ["-KILL", pid]);
+    },
     waitFor(pattern, timeoutMs = 60_000) {
       return new Promise((resolveWait, rejectWait) => {
         const check = () => {

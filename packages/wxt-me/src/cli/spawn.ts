@@ -1,6 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { InlineConfig } from "wxt";
+import { log } from "./log.ts";
+import { identifyProcess, type ProcessId } from "./process.ts";
+
+export const RECOVERY_ENV = "WXTME_RECOVERY";
 
 export interface WxtChild {
   process: ChildProcess;
@@ -40,6 +44,57 @@ export function spawnWxt(
       const timer = setTimeout(kill, timeoutMs);
       await exited;
       clearTimeout(timer);
+    },
+  };
+}
+
+export interface GuardArgs {
+  root: string;
+  logPath: string;
+  cli: ProcessId;
+  buildArgs: string[];
+}
+
+export interface GuardMessage {
+  childPid: number;
+}
+
+export interface Guard {
+  pid: number | undefined;
+  watch(child: WxtChild): void;
+  release(): Promise<void>;
+}
+
+export function spawnGuard(options: Pick<GuardArgs, "root" | "logPath" | "buildArgs">): Guard {
+  const args: GuardArgs = {
+    ...options,
+    cli: identifyProcess(process.pid) ?? { pid: process.pid, startedAt: "" },
+  };
+  const guard = spawn(
+    process.execPath,
+    [fileURLToPath(new URL("./guard.mjs", import.meta.url)), JSON.stringify(args)],
+    { cwd: args.root, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] },
+  );
+  const exited = new Promise<void>((resolve) => {
+    guard.once("exit", () => resolve());
+    guard.once("error", () => resolve());
+  });
+  let released = false;
+  void exited.then(() => {
+    if (!released) log.warn("The recovery process stopped; closing this terminal will leave the dev build in Chrome.");
+  });
+  guard.on("error", () => {});
+  return {
+    pid: guard.pid,
+    watch(child) {
+      if (!guard.connected || child.process.pid === undefined) return;
+      const message: GuardMessage = { childPid: child.process.pid };
+      guard.send(message, () => {});
+    },
+    async release() {
+      released = true;
+      guard.kill("SIGKILL");
+      await exited;
     },
   };
 }

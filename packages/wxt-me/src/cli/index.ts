@@ -7,11 +7,12 @@ import { type CompanionState, companionAdvice, connectCompanion } from "./compan
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
 import { ensureHostCurrent, packageVersion } from "./install.ts";
-import { acquireLock } from "./lock.ts";
+import { acquireLock, type Lock, RECOVERY_WAIT_MESSAGE } from "./lock.ts";
 import { log } from "./log.ts";
 import { type Context, printLoadInstructions, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { findProjectRoot, loadProjectConfig, projectPaths } from "./project.ts";
 import { runSetup } from "./setup.ts";
+import { RECOVERY_ENV } from "./spawn.ts";
 
 const wxtArgs = {
   mode: { type: "string", alias: "m", description: "WXT mode" },
@@ -48,18 +49,21 @@ function projectRoot(): string {
   }
 }
 
-async function openContext(passthrough: WxtPassthrough): Promise<Context & { release: () => void }> {
+async function openContext(passthrough: WxtPassthrough): Promise<Context & { lock: Lock }> {
   const paths = projectPaths(projectRoot());
   mkdirSync(paths.dir, { recursive: true });
   const project = await loadProjectConfig(paths);
-  const release = acquireLock(paths);
+  const lock = await acquireLock(paths, {
+    recovery: Boolean(process.env[RECOVERY_ENV]),
+    onWaitForRecovery: () => log.info(RECOVERY_WAIT_MESSAGE),
+  });
   if (await ensureHostCurrent()) log.info("Native host updated");
   const { client, state } = await connectCompanion(project.projectId, {
     waitMs: 35_000,
     onWait: () => log.info("Chrome is running; waiting for the Companion to connect…"),
     onUpdate: (from, to) => log.info(`Updating Companion ${from} → ${to}`),
   });
-  const ctx = { paths, project, client, passthrough, release };
+  const ctx = { paths, project, client, passthrough, lock };
   reportCompanion(state);
   if (!client) {
     log.warn("Builds will still be placed; Chrome picks them up the next time the extension starts.");
@@ -93,7 +97,7 @@ async function withContext(passthrough: WxtPassthrough, run: (ctx: Context) => P
     code = await run(ctx);
   } finally {
     ctx.client?.close();
-    ctx.release();
+    ctx.lock.release();
   }
   process.exit(code);
 }

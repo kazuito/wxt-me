@@ -109,6 +109,9 @@ it is complete. If a build fails, the last good standalone build is restored, so
 - Developer mode must stay on, or Chrome disables unpacked extensions.
 - If an extension crashes on startup, Chrome cannot be told to reload it from outside. wxt-me puts the last good build
   back and asks you to press reload in `chrome://extensions`.
+- If `wxt-me dev` is cut off without Ctrl+C (you close the terminal or quit your editor, or the process is killed), a
+  background process puts the last good build back and then builds the current source. Its output is in
+  `.wxt-me/recover.log`. If you run `wxt-me dev` again meanwhile, it waits for that to finish.
 - Only Chrome and Chromium are supported (`-b firefox` and friends are rejected), with one browser profile.
 
 ## Uninstall

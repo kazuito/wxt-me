@@ -13,24 +13,26 @@ export async function swapIntoLive(paths: ProjectPaths, buildId: string): Promis
   await rm(paths.stagingBase, { recursive: true, force: true });
 }
 
-export async function recoverSwap(paths: ProjectPaths): Promise<"completed" | "reverted" | "none"> {
-  if (existsSync(paths.live)) {
-    await rm(paths.previous, { recursive: true, force: true });
-    await rm(paths.stagingBase, { recursive: true, force: true });
-    return "completed";
-  }
-  if (existsSync(paths.staging) && validateBuild(paths.staging).ok) {
+export async function recoverSwap(paths: ProjectPaths, buildId?: string): Promise<"completed" | "reverted" | "none"> {
+  let result: "completed" | "reverted" | "none" = "none";
+  if (validateBuild(paths.live, { buildId }).ok) {
+    result = "completed";
+  } else if (validateBuild(paths.staging, { buildId }).ok) {
+    if (existsSync(paths.live)) {
+      await rm(paths.previous, { recursive: true, force: true });
+      await rename(paths.live, paths.previous);
+    }
     await rename(paths.staging, paths.live);
-    await rm(paths.previous, { recursive: true, force: true });
-    await rm(paths.stagingBase, { recursive: true, force: true });
-    return "completed";
-  }
-  if (existsSync(paths.previous)) {
+    result = "completed";
+  } else if (existsSync(paths.live)) {
+    result = "reverted";
+  } else if (existsSync(paths.previous)) {
     await rename(paths.previous, paths.live);
-    await rm(paths.stagingBase, { recursive: true, force: true });
-    return "reverted";
+    result = "reverted";
   }
-  return "none";
+  await rm(paths.previous, { recursive: true, force: true });
+  await rm(paths.stagingBase, { recursive: true, force: true });
+  return result;
 }
 
 export async function restoreLastGood(paths: ProjectPaths): Promise<boolean> {
