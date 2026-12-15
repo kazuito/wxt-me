@@ -3,11 +3,14 @@ set -euo pipefail
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") <extension-dir>
+Usage: $(basename "$0") [--skip-loaded] <extension-dir>
 
 Loads an unpacked extension into Google Chrome by driving chrome://extensions through the accessibility API:
 turns on Developer mode if needed, presses "Load unpacked" and picks the folder in the file dialog.
 Chrome is started if it is not running.
+
+Options:
+  --skip-loaded  Do nothing if chrome://extensions already lists the extension, turned on, with the same ID and version
 
 Environment:
   CHROME_APP  Application name or .app path to drive (default: Google Chrome)
@@ -15,6 +18,12 @@ Environment:
 The app running this script needs Accessibility permission (System Settings → Privacy & Security).
 EOF
 }
+
+skip_loaded=
+if [[ "${1:-}" == "--skip-loaded" ]]; then
+  skip_loaded=1
+  shift
+fi
 
 case "${1:-}" in
   -h | --help) usage; exit 0 ;;
@@ -53,7 +62,13 @@ else
 fi
 extension_id="$(printf '%s' "${extension_id:0:32}" | tr '0-9a-f' 'a-p')"
 
-exec osascript -l JavaScript - "${CHROME_APP:-Google Chrome}" "$extension_id" "$target" <<'EOF'
+skip_version=
+if [[ -n "$skip_loaded" ]]; then
+  skip_version="$(plutil -extract version_name raw -o - "$manifest" 2>/dev/null)" ||
+    skip_version="$(plutil -extract version raw -o - "$manifest" 2>/dev/null)" || skip_version=
+fi
+
+exec osascript -l JavaScript - "${CHROME_APP:-Google Chrome}" "$extension_id" "$target" "$skip_version" <<'EOF'
 ObjC.import("AppKit");
 ObjC.import("stdlib");
 ObjC.bindFunction("AXIsProcessTrusted", ["bool", []]);
@@ -103,6 +118,12 @@ function find(root, predicate) {
   return null;
 }
 
+function flatten(root, result = []) {
+  result.push(root);
+  for (const child of children(root)) flatten(child, result);
+  return result;
+}
+
 function poll(check, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -122,7 +143,7 @@ const byDomId = (id) => (el) => value(el, "AXDOMIdentifier") === id;
 const byIdentifier = (id) => (el) => value(el, "AXIdentifier") === id;
 const byRole = (role) => (el) => value(el, "AXRole") === role;
 
-function install(appName, extensionId, target) {
+function install(appName, extensionId, target, skipVersion) {
   if (!$.AXIsProcessTrusted()) {
     throw new Error(
       "The app running this script has no Accessibility permission (System Settings → Privacy & Security → Accessibility).",
@@ -220,6 +241,21 @@ function install(appName, extensionId, target) {
 
   const findInPage = (predicate) => find(pageWindow, predicate);
   const isListed = () => findInPage((el) => String(value(el, "AXValue") ?? "").includes(extensionId));
+  const isLoaded = (version) => {
+    const items = flatten(findInPage(byDomId("itemsList")) ?? pageWindow).map((el) => ({
+      domId: value(el, "AXDOMIdentifier"),
+      text: value(el, "AXRole") === "AXStaticText" ? String(value(el, "AXValue") ?? "").trim() : null,
+    }));
+    const idAt = items.findIndex((item) => item.text?.includes(extensionId));
+    const nameAt = items.slice(0, Math.max(idAt, 0)).findLastIndex((item) => item.domId === "name");
+    if (nameAt < 0) return false;
+    const nextNameAt = items.findIndex((item, index) => index > idAt && item.domId === "name");
+    const isEnabled = items
+      .slice(idAt, nextNameAt < 0 ? undefined : nextNameAt)
+      .some((item) => item.domId === "dev-reload-button");
+    const [, shownVersion] = items.slice(nameAt, idAt).filter((item) => item.text);
+    return isEnabled && shownVersion?.text === version;
+  };
   const loadError = () =>
     findInPage(
       (el) =>
@@ -235,6 +271,9 @@ function install(appName, extensionId, target) {
     }
     press(devMode);
     loadUnpacked = waitFor("the Load unpacked button", () => findInPage(byDomId("loadUnpacked")));
+  }
+  if (skipVersion && poll(isListed, 1000) && isLoaded(skipVersion)) {
+    return `Already loaded ${extensionId} ${skipVersion}`;
   }
   const wasListed = Boolean(isListed());
 
@@ -256,12 +295,12 @@ function install(appName, extensionId, target) {
       throw new Error("The Go to Folder field lost focus.");
     }
     sendKey(dialogFocused, KEY_RETURN);
-    const manifestPath = `${target}/manifest.json`;
     const showsTarget = () =>
       find(dialog, (el) => {
-        if (value(el, "AXFilename") !== "manifest.json") return false;
+        if (!value(el, "AXFilename")) return false;
         const url = attr(el, "AXURL");
-        return Boolean(url && ObjC.unwrap(url.filePathURL.path) === manifestPath);
+        const path = url && ObjC.unwrap(url.filePathURL.path);
+        return Boolean(path) && path.slice(0, path.lastIndexOf("/")) === target;
       });
     waitFor("the folder to open", () => selectEnabled() && showsTarget());
     $.AXUIElementPerformAction(selectButton, $("AXPress"));
@@ -297,9 +336,9 @@ function install(appName, extensionId, target) {
   return `Loaded ${extensionId}`;
 }
 
-function run([appName, extensionId, target]) {
+function run([appName, extensionId, target, skipVersion]) {
   try {
-    return install(appName, extensionId, target);
+    return install(appName, extensionId, target, skipVersion);
   } catch (error) {
     const message =
       error.errorNumber === -1743

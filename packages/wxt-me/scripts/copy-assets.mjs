@@ -10,6 +10,10 @@ if (!existsSync(companion)) {
 await rm(target, { recursive: true, force: true });
 await cp(companion, target, { recursive: true });
 await cp(
+  new URL("../../../scripts/install-extension.sh", import.meta.url),
+  new URL("../dist/install-extension.sh", import.meta.url),
+);
+await cp(
   new URL("../src/runtime/noop-background.js", import.meta.url),
   new URL("../dist/noop-background.js", import.meta.url),
 );

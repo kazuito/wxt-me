@@ -46,6 +46,13 @@ Then follow the next steps `setup` prints: once, in `chrome://extensions`, turn 
 unpacked** for each folder that is not loaded yet (press ⌘⇧G on macOS or Ctrl+L on Linux in the folder picker and paste
 the path).
 
+On macOS, `npx wxt-me setup --auto` does this step for you: it starts Chrome if needed, turns on Developer mode and loads
+the Companion and your extension. An extension that `chrome://extensions` already lists with the same ID and version, turned
+on, is skipped, and only loaded again if it does not respond. It drives Chrome's window, so leave the mouse and
+keyboard alone while it runs. Your terminal app needs **Accessibility** permission (System Settings → Privacy & Security),
+and macOS may ask to let it control Chrome and System Events. If loading fails, `setup` prints the manual steps and exits
+with code 1. Set `CHROME_APP` to use another app than `Google Chrome`, such as `CHROME_APP=Chromium`.
+
 `<data dir>` is `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` (`~/.local/share`) on Linux.
 
 The host is registered for Google Chrome, and also for Chromium if Chromium has a profile on this machine (run `setup`
@@ -58,13 +65,13 @@ again after installing Chromium). On Linux, Chrome's config folder follows `$CHR
 
 ## Commands
 
-| Command                           |                                                                                                                                              |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wxt-me setup [--key]`            | Install the host and Companion, prepare the project. `--key` pins the extension ID with a development key so it survives moving the project. |
-| `wxt-me dev`                      | WXT dev server; on exit, a standalone build is reloaded in place. Accepts `--mode` and `--filter-entrypoint`.                                |
-| `wxt-me build`                    | Build the standalone version and reload it.                                                                                                  |
-| `wxt-me doctor`                   | Check Node, WXT, the native host, the Companion and this project.                                                                            |
-| `wxt-me doctor --dist <dir\|zip>` | Fail if a distribution build contains wxt-me code (useful in CI).                                                                            |
+| Command                           |                                                                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wxt-me setup [--key] [--auto]`   | Install the host and Companion, prepare the project. `--key` pins the extension ID with a development key so it survives moving the project. `--auto` loads the extensions into Chrome for you (macOS only). |
+| `wxt-me dev`                      | WXT dev server; on exit, a standalone build is reloaded in place. Accepts `--mode` and `--filter-entrypoint`.                                                                                                |
+| `wxt-me build`                    | Build the standalone version and reload it.                                                                                                                                                                  |
+| `wxt-me doctor`                   | Check Node, WXT, the native host, the Companion and this project.                                                                                                                                            |
+| `wxt-me doctor --dist <dir\|zip>` | Fail if a distribution build contains wxt-me code (useful in CI).                                                                                                                                            |
 
 ## Configuration
 

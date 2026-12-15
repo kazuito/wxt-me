@@ -5,21 +5,25 @@ import { join } from "node:path";
 import { styleText } from "node:util";
 import type { TargetInfoResult } from "../protocol/index.ts";
 import { companionDir } from "../shared/paths.ts";
+import { loadUnpackedExtension, shouldInstallCompanion } from "./auto-install.ts";
 import { companionAdvice, connectCompanion, isCompanionReady, prepareCompanionFiles } from "./companion.ts";
 import { goToFolderShortcut, runCommand } from "./environment.ts";
 import { hostManifestPath, installHost } from "./install.ts";
 import { acquireLock } from "./lock.ts";
 import { bold, log } from "./log.ts";
 import { setScripts } from "./package-json.ts";
-import { type Context, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
+import { type Context, markVerified, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { loadProjectConfig, type ProjectPaths, saveProjectConfig } from "./project.ts";
 
 const DEV_SCRIPT = "wxt-me dev";
 const STANDALONE_SCRIPT = "wxt-me build";
 const SETUP_WAIT_MS = 10_000;
+const AUTO_CONNECT_WAIT_MS = 35_000;
+const TARGET_WAIT_MS = 10_000;
 
 export interface SetupOptions {
   key: boolean;
+  auto: boolean;
   passthrough: WxtPassthrough;
 }
 
@@ -45,11 +49,22 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
   await updateScripts(paths.root);
 
   const release = acquireLock(paths);
-  const { client, state: companion } = await connectCompanion(project.projectId, {
-    waitMs: firstInstall ? 0 : SETUP_WAIT_MS,
-    onWait: () => log.info("Chrome is running; waiting for the Companion to connect…"),
-    onUpdate: (from, to) => log.info(`Updating Companion ${from} → ${to}`),
-  });
+  const connect = (waitMs: number) =>
+    connectCompanion(project.projectId, {
+      waitMs,
+      onWait: () => log.info("Chrome is running; waiting for the Companion to connect…"),
+      onUpdate: (from, to) => log.info(`Updating Companion ${from} → ${to}`),
+    });
+  let connection = await connect(firstInstall ? 0 : SETUP_WAIT_MS);
+  let autoFailed = false;
+  if (options.auto && shouldInstallCompanion(connection.state)) {
+    const loaded = await autoLoad("WXT Me Companion", companionDir(), async () => {
+      connection = await connect(AUTO_CONNECT_WAIT_MS);
+      return !shouldInstallCompanion(connection.state);
+    });
+    autoFailed = !loaded;
+  }
+  const { client, state: companion } = connection;
   if (companion.kind === "current") log.success(`Companion ${companion.version} connected`);
   if (companion.kind === "updated") log.success(`Companion updated ${companion.from} → ${companion.to}`);
   const advice = companionAdvice(companion);
@@ -62,6 +77,11 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
     const ok = await runStandalone(ctx, { quietIfNotLoaded: true }).done;
     if (!ok) return 1;
     targetLoaded = await isTargetLoaded(ctx);
+    if (options.auto && !targetLoaded && !autoFailed) {
+      targetLoaded = await autoLoad("your extension", paths.live, async () => !client || waitForTarget(ctx));
+      if (targetLoaded) await markVerified(ctx);
+      autoFailed = !targetLoaded;
+    }
   } finally {
     client?.close();
     release();
@@ -95,7 +115,24 @@ export async function runSetup(paths: ProjectPaths, options: SetupOptions): Prom
   });
   printDevBehavior("     ");
   log.plain();
-  return 0;
+  return autoFailed || (options.auto && !isCompanionReady(companion)) ? 1 : 0;
+}
+
+async function autoLoad(name: string, dir: string, isResponding: () => Promise<boolean>): Promise<boolean> {
+  log.info(`Checking ${name} in Chrome; leave the mouse and keyboard alone for a moment…`);
+  for (const skipLoaded of [true, false]) {
+    const result = await loadUnpackedExtension(dir, { skipLoaded });
+    if (!result.ok) {
+      log.warn(`Could not load ${name} automatically: ${result.error}`);
+      return false;
+    }
+    log.success(result.skipped ? `Chrome already has ${name}; skipped loading it` : `Loaded ${name} into Chrome`);
+    if (await isResponding()) return true;
+    if (!result.skipped) break;
+    log.info(`Chrome lists ${name}, but it does not respond; loading it again…`);
+  }
+  log.warn(`Chrome loaded ${name}, but it does not respond`);
+  return false;
 }
 
 function printDevBehavior(indent: string) {
@@ -113,6 +150,15 @@ async function isTargetLoaded(ctx: Context): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function waitForTarget(ctx: Context): Promise<boolean> {
+  const deadline = Date.now() + TARGET_WAIT_MS;
+  while (!(await isTargetLoaded(ctx))) {
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return true;
 }
 
 async function updateGitignore(root: string) {

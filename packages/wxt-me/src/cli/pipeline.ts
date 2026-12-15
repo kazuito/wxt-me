@@ -216,7 +216,11 @@ async function publish(ctx: Context, buildId: string, quietIfNotLoaded = false):
     await writeState(ctx.paths, "idle");
     return true;
   }
-  if (outcome.reason === "no-companion" || outcome.reason === "not-registered") {
+  if (
+    outcome.reason === "no-companion" ||
+    outcome.reason === "not-registered" ||
+    (quietIfNotLoaded && outcome.reason === "not-installed")
+  ) {
     if (!quietIfNotLoaded) {
       log.warn(describeReloadFailure(outcome));
       if (outcome.reason === "not-registered") printLoadInstructions(ctx);

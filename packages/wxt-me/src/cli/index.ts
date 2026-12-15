@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { defineCommand, runMain } from "citty";
 import type { TargetInfoResult } from "../protocol/index.ts";
 import { SUPPORTED_PLATFORMS } from "../shared/paths.ts";
+import { canAutoInstall } from "./auto-install.ts";
 import { type CompanionState, companionAdvice, connectCompanion } from "./companion.ts";
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
@@ -120,12 +121,29 @@ const build = defineCommand({
 
 const setup = defineCommand({
   meta: { name: "setup", description: "Install the native host and Companion, and prepare this project" },
-  args: { ...wxtArgs, key: { type: "boolean", description: "Pin the extension ID with a development key" } },
+  args: {
+    ...wxtArgs,
+    key: { type: "boolean", description: "Pin the extension ID with a development key" },
+    auto: {
+      type: "boolean",
+      description: "Load the Companion and this extension into Chrome automatically (macOS only)",
+    },
+  },
   async run({ args }) {
     assertSupportedPlatform();
+    if (args.auto && !canAutoInstall()) {
+      log.error("setup --auto only works on macOS. Run setup without it and load the extensions by hand.");
+      process.exit(1);
+    }
     const paths = projectPaths(projectRoot());
     mkdirSync(paths.dir, { recursive: true });
-    process.exit(await runSetup(paths, { key: Boolean(args.key), passthrough: passthroughFrom(args) }));
+    process.exit(
+      await runSetup(paths, {
+        key: Boolean(args.key),
+        auto: Boolean(args.auto),
+        passthrough: passthroughFrom(args),
+      }),
+    );
   },
 });
 

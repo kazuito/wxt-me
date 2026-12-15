@@ -55,6 +55,9 @@ Its background keeps a target registry (writes are serialized, since concurrent 
 targets with `management.getAll` and `ping`, and confirms a reload by waiting for the expected build ID. The CLI compares the
 installed Companion version with the bundled one and updates it via `reload-self`.
 
+`setup --auto` (macOS only, `src/cli/auto-install.ts`) runs `scripts/install-extension.sh`, which the build copies into
+`dist/`. It drives the real Chrome window, so no automated test covers it.
+
 ### Build output and state (per project, `.wxt-me/`)
 
 - `chrome-mv3/` is the live folder Chrome loads. Dev builds write there directly. Standalone builds go to `staging/`,
