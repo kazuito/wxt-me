@@ -21,6 +21,9 @@ function updateTargets(change: (targets: Targets) => void): Promise<void> {
 
 export function saveTarget(record: TargetRecord): Promise<void> {
   return updateTargets((targets) => {
+    for (const [projectId, target] of Object.entries(targets)) {
+      if (target.extensionId === record.extensionId) delete targets[projectId];
+    }
     targets[record.projectId] = record;
   });
 }
