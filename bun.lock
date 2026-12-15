@@ -45,9 +45,9 @@
     },
     "packages/wxt-me": {
       "name": "wxt-me",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bin": {
-        "wxt-me": "./dist/cli.mjs",
+        "wxt-me": "dist/cli.mjs",
       },
       "dependencies": {
         "citty": "^0.2.2",

@@ -1,6 +1,6 @@
 {
   "name": "wxt-me",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Seamlessly switch a WXT Chrome extension between dev (HMR) and a standalone build, keeping its ID and storage.",
   "license": "MIT",
   "type": "module",
