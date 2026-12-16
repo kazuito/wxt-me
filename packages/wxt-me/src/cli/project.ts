@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { BuildKind } from "../protocol/index.ts";
 import { readBuildMeta } from "./validate.ts";
@@ -53,14 +53,20 @@ export interface ProjectConfig {
   key?: string;
 }
 
-export async function loadProjectConfig(paths: ProjectPaths): Promise<ProjectConfig> {
+export function readProjectConfig(paths: ProjectPaths): ProjectConfig | undefined {
   try {
-    return JSON.parse(await readFile(paths.projectJson, "utf8")) as ProjectConfig;
+    return JSON.parse(readFileSync(paths.projectJson, "utf8")) as ProjectConfig;
   } catch {
-    const config: ProjectConfig = { projectId: randomUUID() };
-    await saveProjectConfig(paths, config);
-    return config;
+    return undefined;
   }
+}
+
+export async function loadProjectConfig(paths: ProjectPaths): Promise<ProjectConfig> {
+  const saved = readProjectConfig(paths);
+  if (saved) return saved;
+  const config: ProjectConfig = { projectId: randomUUID() };
+  await saveProjectConfig(paths, config);
+  return config;
 }
 
 export async function saveProjectConfig(paths: ProjectPaths, config: ProjectConfig): Promise<void> {

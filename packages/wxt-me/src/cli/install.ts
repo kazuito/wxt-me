@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync } from "node:fs";
 import { chmod, cp, mkdir, rm, writeFile } from "node:fs/promises";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMPANION_ID, HOST_NAME } from "../protocol/index.ts";
 import { companionDir, hostDir, nativeHostsDir, nativeHostsDirs, wxtMeHome } from "../shared/paths.ts";
@@ -74,19 +74,23 @@ export async function installHost(): Promise<{ node: string; manifests: string[]
   return { node, manifests };
 }
 
-export async function ensureHostCurrent(): Promise<boolean> {
-  if (!existsSync(hostManifestPath())) return false;
+export function isHostStale(): boolean {
   const node = wrapperNodePath();
   const installedHost = join(hostDir(), "host.mjs");
-  const stale =
+  return (
     !hostManifestPaths().every((path) => existsSync(path)) ||
     !node ||
     !existsSync(node) ||
     !wrapperExportsHome() ||
     !existsSync(installedHost) ||
-    readFileSync(installedHost, "utf8") !== readFileSync(bundledHost, "utf8");
-  if (stale) await installHost();
-  return stale;
+    readFileSync(installedHost, "utf8") !== readFileSync(bundledHost, "utf8")
+  );
+}
+
+export async function ensureHostCurrent(): Promise<boolean> {
+  if (!existsSync(hostManifestPath()) || !isHostStale()) return false;
+  await installHost();
+  return true;
 }
 
 export function installedCompanionVersion(): string | undefined {
@@ -95,6 +99,16 @@ export function installedCompanionVersion(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function hasSameFiles(source: string, copy: string): boolean {
+  return readdirSync(source, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .every((entry) => {
+      const file = join(entry.parentPath, entry.name);
+      const copied = join(copy, relative(source, file));
+      return existsSync(copied) && readFileSync(file).equals(readFileSync(copied));
+    });
 }
 
 export async function installCompanion(): Promise<string> {

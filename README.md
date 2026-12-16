@@ -70,7 +70,7 @@ again after installing Chromium). On Linux, Chrome's config folder follows `$CHR
 | `wxt-me setup [--key] [--auto]`   | Install the host and Companion, prepare the project. `--key` pins the extension ID with a development key so it survives moving the project. `--auto` loads the extensions into Chrome for you (macOS only). |
 | `wxt-me dev`                      | WXT dev server; on exit, a standalone build is reloaded in place. Accepts `--mode` and `--filter-entrypoint`.                                                                                                |
 | `wxt-me build`                    | Build the standalone version and reload it.                                                                                                                                                                  |
-| `wxt-me doctor`                   | Check Node, WXT, the native host, the Companion and this project.                                                                                                                                            |
+| `wxt-me doctor`                   | Find problems with the setup, the Companion and this project, and show how to fix each one. Changes nothing; exits with code 1 on problems.                                                                  |
 | `wxt-me doctor --dist <dir\|zip>` | Fail if a distribution build contains wxt-me code (useful in CI).                                                                                                                                            |
 
 ## Configuration

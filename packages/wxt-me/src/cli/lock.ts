@@ -35,6 +35,15 @@ function awaitsRecovery(owner: ReturnType<typeof readOwner>): boolean {
   return typeof owner === "object" && Boolean(owner?.guard && isProcessRunning(owner.guard));
 }
 
+export type LockStatus = { kind: "free" | "stale" | "recovering" } | { kind: "running"; pid: number };
+
+export function lockStatus(paths: ProjectPaths): LockStatus {
+  const owner = readOwner(paths.lock);
+  if (owner === "missing") return { kind: "free" };
+  if (isAlive(owner)) return owner.recovery ? { kind: "recovering" } : { kind: "running", pid: owner.pid };
+  return { kind: awaitsRecovery(owner) ? "recovering" : "stale" };
+}
+
 function tryCreate(path: string, info: LockInfo): boolean {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(info));

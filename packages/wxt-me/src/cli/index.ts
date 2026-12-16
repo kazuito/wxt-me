@@ -82,11 +82,7 @@ function reportCompanion(state: CompanionState) {
   const advice = companionAdvice(state);
   if (!advice) return;
   log.warn(advice.summary);
-  for (const step of advice.steps) {
-    const [first, ...rest] = step.split("\n");
-    log.plain(`  → ${first}`);
-    for (const line of rest) log.plain(`    ${line}`);
-  }
+  log.actions(advice.steps);
 }
 
 async function withContext(passthrough: WxtPassthrough, run: (ctx: Context) => Promise<number>): Promise<never> {
@@ -152,7 +148,10 @@ const setup = defineCommand({
 });
 
 const doctor = defineCommand({
-  meta: { name: "doctor", description: "Check the environment, or scan a distribution build with --dist" },
+  meta: {
+    name: "doctor",
+    description: "Find problems and show how to fix them, or scan a distribution build with --dist",
+  },
   args: { dist: { type: "string", description: "Directory or zip to scan for wxt-me code" } },
   async run({ args }) {
     if (!args.dist) assertSupportedPlatform();
