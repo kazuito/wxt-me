@@ -4,13 +4,22 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 import type { TargetInfoResult } from "../protocol/index.ts";
-import { type Check, type CompanionStatus, checkActivity, checkCompanion, checkTarget, summarize } from "./doctor.ts";
+import {
+  type Check,
+  type CompanionStatus,
+  checkActivity,
+  checkCompanion,
+  checkTarget,
+  runStepFor,
+  summarize,
+} from "./doctor.ts";
 import { hasSameFiles } from "./install.ts";
 import { lockStatus } from "./lock.ts";
 import { identifyProcess } from "./process.ts";
 import { projectPaths, readProjectConfig } from "./project.ts";
 
 const CLI = "pnpm exec wxt-me";
+const idle = runStepFor(CLI, () => ({ kind: "free" }));
 const levels = (checks: Check[]) => checks.map((check) => check.level);
 const steps = (checks: Check[]) => stripVTControlCharacters(checks.flatMap((check) => check.steps ?? []).join("\n"));
 
@@ -37,33 +46,43 @@ describe("checkCompanion", () => {
     sameFiles: true,
     hostBroken: false,
     chromeRunning: true,
+    wxtMeRunning: false,
   };
 
   it("passes when the same Companion is installed and connected", () => {
-    expect(levels(checkCompanion(healthy, CLI))).toEqual(["ok"]);
+    expect(levels(checkCompanion(healthy, idle))).toEqual(["ok"]);
   });
 
   it("warns when the files differ at the same version", () => {
-    const checks = checkCompanion({ ...healthy, sameFiles: false }, CLI);
+    const checks = checkCompanion({ ...healthy, sameFiles: false }, idle);
     expect(levels(checks)).toEqual(["warn", "ok"]);
     expect(steps(checks)).toContain("pnpm exec wxt-me setup");
     expect(steps(checks)).toContain("reload button of WXT Me Companion");
   });
 
   it("does not compare the files of a newer Companion", () => {
-    const checks = checkCompanion({ ...healthy, loaded: "0.3.0", installed: "0.3.0", sameFiles: false }, CLI);
+    const checks = checkCompanion({ ...healthy, loaded: "0.3.0", installed: "0.3.0", sameFiles: false }, idle);
     expect(levels(checks)).toEqual(["warn"]);
     expect(checks[0]!.message).toContain("keeping it");
   });
 
+  it("updates an older Companion without running into the lock", () => {
+    const older = { ...healthy, loaded: "0.1.0" };
+    expect(steps(checkCompanion(older, idle))).toBe("Run pnpm exec wxt-me build");
+    const busy = runStepFor(CLI, () => ({ kind: "running", pid: 42 }));
+    expect(steps(checkCompanion({ ...older, wxtMeRunning: true }, busy))).toBe(
+      "Wait for the running wxt-me (pid 42) to finish, or press Ctrl+C there if it is wxt-me dev. Then run pnpm exec wxt-me dev",
+    );
+  });
+
   it("points to the native host first when that is the cause", () => {
-    const checks = checkCompanion({ ...healthy, loaded: undefined, hostBroken: true }, CLI);
+    const checks = checkCompanion({ ...healthy, loaded: undefined, hostBroken: true }, idle);
     expect(levels(checks)).toEqual(["fail"]);
     expect(steps(checks)).toBe("Fix the native host first");
   });
 
   it("asks to start Chrome when it is not running", () => {
-    expect(steps(checkCompanion({ ...healthy, loaded: undefined, chromeRunning: false }, CLI))).toContain(
+    expect(steps(checkCompanion({ ...healthy, loaded: undefined, chromeRunning: false }, idle))).toContain(
       "Start Chrome",
     );
   });
@@ -86,7 +105,7 @@ describe("checkTarget", () => {
 });
 
 describe("checkActivity", () => {
-  const options = { cli: CLI, targetChecked: false, recoverLog: "/recover.log" };
+  const options = { runStep: idle, targetChecked: false, recoverLog: "/recover.log" };
 
   it("reports a running process instead of an interrupted one", () => {
     expect(levels(checkActivity({ kind: "running", pid: 1 }, "dev", options))).toEqual(["info"]);

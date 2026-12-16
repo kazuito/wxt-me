@@ -7,7 +7,7 @@ import { type CompanionState, companionAdvice, connectCompanion } from "./compan
 import { runDev } from "./dev.ts";
 import { runDoctor } from "./doctor.ts";
 import { ensureHostCurrent, packageVersion } from "./install.ts";
-import { acquireLock, type Lock, RECOVERY_WAIT_MESSAGE } from "./lock.ts";
+import { acquireLock, type Lock, LockHeldError, RECOVERY_WAIT_MESSAGE } from "./lock.ts";
 import { log } from "./log.ts";
 import { type Context, printLoadInstructions, recover, runStandalone, type WxtPassthrough } from "./pipeline.ts";
 import { findProjectRoot, loadProjectConfig, projectPaths } from "./project.ts";
@@ -49,6 +49,12 @@ function projectRoot(): string {
   }
 }
 
+function exitIfLocked(error: unknown): never {
+  if (!(error instanceof LockHeldError)) throw error;
+  log.error(error.message);
+  process.exit(1);
+}
+
 async function openContext(passthrough: WxtPassthrough): Promise<Context & { lock: Lock }> {
   const paths = projectPaths(projectRoot());
   mkdirSync(paths.dir, { recursive: true });
@@ -86,7 +92,7 @@ function reportCompanion(state: CompanionState) {
 }
 
 async function withContext(passthrough: WxtPassthrough, run: (ctx: Context) => Promise<number>): Promise<never> {
-  const ctx = await openContext(passthrough);
+  const ctx = await openContext(passthrough).catch(exitIfLocked);
   let code = 1;
   try {
     await recover(ctx);
@@ -142,7 +148,7 @@ const setup = defineCommand({
         key: Boolean(args.key),
         auto: Boolean(args.auto),
         passthrough: passthroughFrom(args),
-      }),
+      }).catch(exitIfLocked),
     );
   },
 });

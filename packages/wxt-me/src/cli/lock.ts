@@ -4,6 +4,14 @@ import type { ProjectPaths } from "./project.ts";
 
 export const RECOVERY_WAIT_MESSAGE = "Finishing the recovery of the previous dev session (log: .wxt-me/recover.log)…";
 
+export class LockHeldError extends Error {
+  constructor(pid: number) {
+    super(
+      `Another wxt-me process (pid ${pid}) is running for this project. Wait for it to finish, or press Ctrl+C there if it is wxt-me dev, then try again.`,
+    );
+  }
+}
+
 interface LockInfo extends ProcessId {
   recovery?: boolean;
   guard?: ProcessId;
@@ -82,7 +90,7 @@ export async function acquireLock(paths: ProjectPaths, options: LockOptions = {}
   while (!tryCreate(paths.lock, self)) {
     const owner = readOwner(paths.lock);
     if (isAlive(owner) && (!owner.recovery || options.recovery)) {
-      throw new Error(`Another wxt-me process (pid ${owner.pid}) is running for this project.`);
+      throw new LockHeldError(owner.pid);
     }
     if (isAlive(owner) || (!options.recovery && awaitsRecovery(owner))) {
       if (!waiting) options.onWaitForRecovery?.();

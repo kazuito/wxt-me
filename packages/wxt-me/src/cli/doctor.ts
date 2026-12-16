@@ -46,9 +46,21 @@ const SYMBOLS = {
   fail: styleText("red", "✗"),
 };
 
+export type RunStep = (command: "setup" | "dev" | "build") => string;
+
+export function runStepFor(cli: string, readLock: () => LockStatus): RunStep {
+  return (command) => {
+    const lock = readLock();
+    const line = bold(`${cli} ${command}`);
+    if (lock.kind !== "running") return `Run ${line}`;
+    return `Wait for the running wxt-me (pid ${lock.pid}) to finish, or press Ctrl+C there if it is wxt-me dev. Then run ${line}`;
+  };
+}
+
 export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<number> {
   if (dist) return checkDist(dist);
   const cli = `${execCommand(paths.root)} wxt-me`;
+  const runStep = runStepFor(cli, () => lockStatus(paths));
   const checks: Check[] = [];
   const report = (title: string, section: Check[]) => {
     log.plain(bold(title));
@@ -61,7 +73,7 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
   };
 
   report("Environment", checkEnvironment(paths.root, cli));
-  const host = checkHost(cli);
+  const host = checkHost(runStep);
   report("Native host", host);
 
   const project = readProjectConfig(paths);
@@ -74,14 +86,15 @@ export async function runDoctor(paths: ProjectPaths, dist?: string): Promise<num
       sameFiles: hasSameFiles(bundledCompanion, companionDir()),
       hostBroken: host.some((check) => check.level === "fail"),
       chromeRunning: Boolean(client) || isChromeRunning(),
+      wxtMeRunning: lockStatus(paths).kind === "running",
       mismatchedHostProtocol,
     };
-    report("Companion", checkCompanion(connection, cli));
+    report("Companion", checkCompanion(connection, runStep));
     report(
       "Project",
       project
-        ? await checkProject(paths, project.projectId, client, cli)
-        : [fail("This project is not set up yet", `Run ${bold(`${cli} setup`)}`)],
+        ? await checkProject(paths, project.projectId, client, runStep)
+        : [fail("This project is not set up yet", runStep("setup"))],
     );
   } finally {
     client?.close();
@@ -139,8 +152,8 @@ function readVersion(packageJson: string): string {
   return JSON.parse(readFileSync(packageJson, "utf8")).version;
 }
 
-function checkHost(cli: string): Check[] {
-  const setup = `Run ${bold(`${cli} setup`)}`;
+function checkHost(runStep: RunStep): Check[] {
+  const setup = runStep("setup");
   if (!existsSync(hostManifestPath())) return [fail("Not registered with Chrome", setup)];
   const checks = hostManifestPaths().map((manifest) =>
     existsSync(manifest) ? ok(`Registered (${manifest})`) : warn(`Not registered (${manifest})`, setup),
@@ -150,7 +163,9 @@ function checkHost(cli: string): Check[] {
   if (!version) {
     checks.push(fail(`The Node.js it uses does not run (${node ?? "unknown"})`, setup));
   } else if (compareVersions(version, MIN_NODE) < 0) {
-    checks.push(fail(`It uses Node ${version}, which is too old (${node})`, `With Node ${MIN_NODE}+, ${setup}`));
+    checks.push(
+      fail(`It uses Node ${version}, which is too old (${node})`, `Switch to Node ${MIN_NODE} or later`, setup),
+    );
   } else {
     checks.push(ok(`Uses Node ${version} (${node})`));
   }
@@ -172,12 +187,13 @@ export interface CompanionStatus {
   sameFiles: boolean;
   hostBroken: boolean;
   chromeRunning: boolean;
+  wxtMeRunning: boolean;
   mismatchedHostProtocol?: number;
 }
 
-export function checkCompanion(status: CompanionStatus, cli: string): Check[] {
+export function checkCompanion(status: CompanionStatus, runStep: RunStep): Check[] {
   const { loaded, installed, bundled } = status;
-  const setup = `Run ${bold(`${cli} setup`)}`;
+  const setup = runStep("setup");
   const checks: Check[] = [];
   if (!installed) {
     checks.push((loaded ? warn : fail)("Its files are not installed", setup));
@@ -198,7 +214,10 @@ export function checkCompanion(status: CompanionStatus, cli: string): Check[] {
       checks.push(warn(companionAdvice({ kind: "newer", version: loaded, bundled })!.summary));
     } else if (isNewer(bundled, loaded)) {
       checks.push(
-        warn(`Connected, but ${loaded} is older than this wxt-me (${bundled})`, `Run ${bold(`${cli} build`)}`),
+        warn(
+          `Connected, but ${loaded} is older than this wxt-me (${bundled})`,
+          runStep(status.wxtMeRunning ? "dev" : "build"),
+        ),
       );
     } else {
       checks.push(ok(`Companion ${loaded} connected`));
@@ -221,9 +240,9 @@ async function checkProject(
   paths: ProjectPaths,
   projectId: string,
   client: HostClient | undefined,
-  cli: string,
+  runStep: RunStep,
 ): Promise<Check[]> {
-  const checks = checkProjectFiles(paths.root, cli);
+  const checks = checkProjectFiles(paths.root, runStep);
   const lock = lockStatus(paths);
   const busy = lock.kind === "running" || lock.kind === "recovering";
   const live = validateBuild(paths.live, { projectId });
@@ -245,7 +264,7 @@ async function checkProject(
     checks.push(info("Cannot tell if the extension is loaded in Chrome until the Companion is connected"));
   }
 
-  const build = `Run ${bold(`${cli} build`)}`;
+  const build = runStep("build");
   if (live.ok) checks.push(ok(`Live build ${live.meta!.buildId} (${live.meta!.kind})`));
   else if (busy) checks.push(info("The live build is being replaced"));
   else checks.push(fail(`The live build is broken: ${live.errors.join(", ")}`, build));
@@ -259,17 +278,17 @@ async function checkProject(
 
   return [
     ...checks,
-    ...checkActivity(lock, readState(paths).phase, {
-      cli,
+    ...checkActivity(lockStatus(paths), readState(paths).phase, {
+      runStep,
       targetChecked: Boolean(target),
       recoverLog: paths.recoverLog,
     }),
   ];
 }
 
-function checkProjectFiles(root: string, cli: string): Check[] {
+function checkProjectFiles(root: string, runStep: RunStep): Check[] {
   const checks: Check[] = [];
-  const setup = `Run ${bold(`${cli} setup`)}`;
+  const setup = runStep("setup");
   const { scripts = {} } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   if (!Object.values<string>(scripts).some((script) => /\bwxt-me dev\b/.test(script))) {
     checks.push(warn("No script in package.json runs wxt-me dev", setup));
@@ -301,7 +320,7 @@ export function checkTarget({ target, installed }: TargetInfoResult, live: strin
 export function checkActivity(
   lock: LockStatus,
   phase: Phase,
-  { cli, targetChecked, recoverLog }: { cli: string; targetChecked: boolean; recoverLog: string },
+  { runStep, targetChecked, recoverLog }: { runStep: RunStep; targetChecked: boolean; recoverLog: string },
 ): Check[] {
   if (lock.kind === "running") return [info(`wxt-me is running for this project (pid ${lock.pid})`)];
   if (lock.kind === "recovering") {
@@ -320,7 +339,7 @@ export function checkActivity(
     return [
       warn(
         `The last wxt-me run was cut off${phase === "idle" ? "" : ` (${phase})`}`,
-        `Run ${bold(`${cli} build`)} to clean up`,
+        `${runStep("build")} to clean up`,
       ),
     ];
   }
